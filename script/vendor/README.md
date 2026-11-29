@@ -20,6 +20,7 @@ script/vendor/
 | P3 | `runtimes/js_runtime.py` | `RUNNER` 支持 `SD_NODE_RUNNER` 覆盖 | vendor 目录层级与上游不同，便于迁移 |
 | P4 | `runtimes/py_runtime.py` | `init()` 兼容位置参数 / 关键字参数 | 部分源的 `init` 签名不同 |
 | P5 | `runtimes/py_runtime.py` | 加载前把源所在目录加入 `sys.path` | 源同级 `import util`、`getDependence` 依赖同目录文件 |
+| P6 | `node_runner/runner.mjs` | ESM 转换支持跨行 import；注入 `CryptoJS`/`gbkTool`；远程命名导入按符号回退内置 lib；识别 `__JS_SPIDER__` 和文件尾部 `export function` | 缓存中 44 个站点因多行 `import` 报 `Cannot use import statement outside a module`，10 个缺 `CryptoJS`，4 个缺 `gbkTool`，5 个出口识别失败 |
 
 ## 已裁掉的上游文件
 
@@ -28,7 +29,7 @@ script/vendor/
 
 ## 依赖
 
-- Python：`requests`、`lxml`、`beautifulsoup4`、`pycryptodome`（2423 解密）
+- Python：`requests`、`lxml`、`beautifulsoup4`、`pyquery`、`pycryptodome`（2423 解密）
 - Node：>= 18（仅 js 源需要，可用 `spider_probe.enable_js` 关闭）
 
 ## 不要在这里改业务

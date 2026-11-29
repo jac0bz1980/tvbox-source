@@ -479,20 +479,48 @@ function resolveSpec(src) {
   return src;
 }
 
+/** 远程命名导入失败时，按符号名回退到内置 lib（drpy 常见的 gbkTool 等） */
+const LOCAL_LIB_BY_SYMBOL = {
+  gbkTool: 'gbk.js',
+  模板: '模板.js',
+  cheerio: 'cheerio.min.js',
+  CryptoJS: 'crypto-js.js',
+};
+function localLibForSymbol(name) {
+  return LOCAL_LIB_BY_SYMBOL[name] || `${name}.js`;
+}
+
+/** 转换后仍残留 ESM 语法时，给出可读的定位，而不是让 vm 报晦涩的 SyntaxError */
+function assertNoEsmSyntax(code, label) {
+  const m = code.match(/(^|[;\n{}])\s*(import\s+|export\s+(?:default|function|class|const|let|var|\{))/);
+  if (!m) return;
+  const idx = m.index + (m[1] ? m[1].length : 0);
+  const line = code.slice(0, idx).split('\n').length;
+  throw new Error(`ESM_UNCONVERTED ${label || ''} line=${line}: ${m[2].trim()}`);
+}
+
 /** ESM → CJS 转换：import {A as a} from 'x' → const {A:_i0}=require('x'), a=_i0; export{F} → exports.F=F; export default V → module.exports.default=V。 */
 function esmToCjs(code) {
   let n = 0;
+  // 被 export 的声明名。不能只靠末尾的 `^function` 正则：drpy 驱动经常把
+  // `export function __jsEvalReturn(){...}` 压缩在文件最后一行，前面还有 `}`，
+  // 去掉 export 后函数不再位于行首，旧的 declared 正则就漏挂到 exports。
+  const exportedDecls = new Set();
   // drpy2.min.js 这类驱动是**超长单行**，一行里有十几个 import —— 不能用 ^\$ 锚行首，
   // 但也不能裸扫 "import"，否则会误伤字符串里的单词（cheerio.min.js 的
   // `...parseImport: expected import")||...` 就被吞过一次）。
   // 折中：要求 import/export 出现在语句边界（行首 / ; / { / } / 换行 之后），
   // 且 specifier 里不含空白、引号、括号。
   //
+  // import 子句允许跨行：缓存里存在 `import {\n gbkTool\n} from "./gbk.js";`
+  // 这种格式。旧正则用 [^;'"\n] 排除了换行，导致整个 import 原样留给 vm，
+  // 报 "Cannot use import statement outside a module"。
+  //
   // 注意：相邻语句的边界字符会被前一次匹配吃掉（`;import a;` 与 `;import b;`），
   // 所以整段转换要**多跑几轮**直到不再变化。
   const SPEC = `[^'"()\\s]{1,400}`;
   const PAT_SIDE = new RegExp(`(^|[;{}\\n])([ \\t]*)import\\s*['"](${SPEC})['"]\\s*;?`, 'g');
-  const PAT_FROM = new RegExp(`(^|[;{}\\n])([ \\t]*)import\\s*([^;'"\\n]{0,200}?)\\s*from\\s*['"](${SPEC})['"]\\s*;?`, 'g');
+  const PAT_FROM = new RegExp(`(^|[;{}\\n])([ \\t]*)import\\s*([^;'"]{0,400}?)\\s*from\\s*['"](${SPEC})['"]\\s*;?`, 'g');
 
   for (let pass = 0; pass < 4; pass++) {
     const before = code;
@@ -504,12 +532,29 @@ function esmToCjs(code) {
       const spec = JSON.stringify(resolveSpec(src));
       const tmp = `__i${n++}`;
       const out = [`let ${tmp}=null;`, `try{${tmp}=__require(${spec})}catch(e){console.error("[import fail]",${spec})}`];
+      const isRemote = /^https?:/.test(src);
       const named = clause.match(/^\{(.+)\}$/s);
       if (named) {
         const items = named[1].split(',').map(s => s.trim()).filter(Boolean);
         for (const it of items) {
           const [imported, local] = it.split(/\s+as\s+/);
-          out.push(`const ${(local || imported).trim()}=${tmp}&&${tmp}.${imported.trim()};`);
+          const importedName = imported.trim();
+          const localName = (local || imported).trim();
+          // 远程命名导入拿不到时按符号名回退到内置 lib：
+          // drpy 的 `import {gbkTool} from "https://.../wYCz.js"` 在远程 403/超时后
+          // 会绑定成 null，调用 gbkTool() 就变成 "gbkTool is not a function"。
+          // 这里给 gbkTool/模板/cheerio/CryptoJS 这类已知符号一个本地兜底。
+          if (isRemote) {
+            const fallback = JSON.stringify(localLibForSymbol(importedName));
+            out.push(
+              `const ${localName}=(()=>{const v=${tmp}&&${tmp}.${importedName};` +
+              `if(v!==undefined&&v!==null)return v;try{const b=__require(${fallback});` +
+              `return b&&b[${JSON.stringify(importedName)}]!==undefined?b[${JSON.stringify(importedName)}]:` +
+              `(b&&b.default!==undefined?b.default:v);}catch(e){return v;}})();`
+            );
+          } else {
+            out.push(`const ${localName}=${tmp}&&${tmp}.${importedName};`);
+          }
         }
       } else if (/^\*\s+as\s+\w+$/.test(clause.trim())) {
         const local = clause.trim().replace(/^\*\s+as\s+/, '');
@@ -519,7 +564,6 @@ function esmToCjs(code) {
         if (local) {
           // 远程库拿不到时（很多 drpy 驱动的 模板/cheerio 走 https，可能被墙或 403），
           // 退一步按变量名去找内置 lib 同名文件（lib/模板.js 等），实现"能跑就尽量跑"。
-          const isRemote = /^https?:/.test(src);
           if (isRemote && /^[A-Za-z_\u4e00-\u9fa5][\w\u4e00-\u9fa5]*$/.test(local)) {
             out.push(`const ${local}=(()=>{const m=${tmp}&&(${tmp}.default!==undefined?${tmp}.default:${tmp});if(m&&!m.__SD_STUB__)return m;try{const b=__require(${JSON.stringify(local + '.js')});return b&&b.default!==undefined?b.default:b;}catch(e){return m;}})();`);
           } else {
@@ -537,14 +581,22 @@ function esmToCjs(code) {
       }).join(''));
     // 4) export default X → exports.default=X
     code = code.replace(/(^|[;{}\n])([ \t]*)export\s+default\s*/g, (_m, pre, sp) => `${pre}${sp}exports.default=`);
-    // 5) export [async] function X / class X / const|let|var X → 去掉 export
-    code = code.replace(/(^|[;{}\n])([ \t]*)export\s+(?=(async\s+)?function\s|class\s|const\s|let\s|var\s)/g, (_m, pre, sp) => `${pre}${sp}`);
+    // 5) export [async] function X / class X / const|let|var X → 去掉 export，并记录声明名
+    code = code.replace(
+      /(^|[;{}\n])([ \t]*)export\s+((?:async\s+)?function|class|const|let|var)\s+([A-Za-z_$][\w$]*)/g,
+      (_m, pre, sp, kind, name) => {
+        exportedDecls.add(name);
+        return `${pre}${sp}${kind} ${name}`;
+      }
+    );
     if (code === before) break;
   }
-  // 文件尾统一补 exports 挂载
+  // 文件尾统一补 exports 挂载：
+  // 既要覆盖行首声明，也要覆盖被压缩到行尾的 `export function __jsEvalReturn`。
   const declared = [...code.matchAll(/^(?:async\s+)?function\s+(\w+)|^class\s+(\w+)|^(?:const|let|var)\s+(\w+)/gm)].map(m => m[1] || m[2] || m[3]);
-  if (declared.length) {
-    code += '\n' + declared.map(n2 => `try{exports.${n2}=typeof ${n2}!=='undefined'?${n2}:undefined}catch(e){}`).join('\n');
+  const exportNames = [...new Set([...declared, ...exportedDecls])];
+  if (exportNames.length) {
+    code += '\n' + exportNames.map(n2 => `try{exports.${n2}=typeof ${n2}!=='undefined'?${n2}:undefined}catch(e){}`).join('\n');
   }
   return code;
 }
@@ -643,6 +695,7 @@ async function loadSpider(api, siteKey, extRaw) {
   isCat = code.includes('__jsEvalReturn');
   code = hardenEvalCalls(code);
   code = esmToCjs(code);
+  assertNoEsmSyntax(code, path.basename(api));
   if (process.env.SD_DEBUG_ESM) {
     try { fs.writeFileSync(path.join(process.env.SD_DEBUG_ESM, 'src-' + path.basename(api) + '.cjs'), code, 'utf8'); } catch { /* ignore */ }
   }
@@ -661,6 +714,20 @@ async function loadSpider(api, siteKey, extRaw) {
     // vm 上下文自带完整 realm，直接用即可。
   });
   ctx.globalThis = ctx;
+  // 源/引擎经常直接引用 CryptoJS、gbkTool 这两个全局（不是 npm 缺失）：
+  // - crypto-js.js 是 UMD，CommonJS 分支只写 module.exports，不会设置 globalThis.CryptoJS；
+  // - gbkTool 是 lib/gbk.js 的导出函数，drpy2 引擎里 encodeStr/decodeStr 会直接调用它。
+  // 在源码执行前注入，避免规则代码里 ReferenceError / TypeError。
+  try {
+    const cjs = loadLib('crypto-js.js');
+    const cjsObj = cjs && (cjs.default || cjs);
+    if (cjsObj) ctx.CryptoJS = cjsObj;
+  } catch (e) { process.stderr.write('[inject CryptoJS fail] ' + (e && e.message ? e.message : e) + '\n'); }
+  try {
+    const gbk = loadLib('gbk.js');
+    const gbkFn = gbk && (gbk.gbkTool || gbk.default || gbk);
+    if (typeof gbkFn === 'function') ctx.gbkTool = gbkFn;
+  } catch (e) { process.stderr.write('[inject gbkTool fail] ' + (e && e.message ? e.message : e) + '\n'); }
   // 新版 drpy 源会在文件头直接改写模板（muban.mxone5.xxx = ...），宿主必须提供 muban 全局，
   // 否则 init 阶段就 ReferenceError: muban is not defined，整站直接 0 分。
   try {
@@ -679,6 +746,7 @@ async function loadSpider(api, siteKey, extRaw) {
     if (remoteSrc.has(name)) {
       if (!remoteMods.has(name)) {
         let rc = esmToCjs(remoteSrc.get(name));
+        assertNoEsmSyntax(rc, 'remote:' + name);
         const m = { exports: {} };
         const wrapRemote = vm.runInContext(`(function(exports, __require, module){\n${rc}\n})`, ctx, { filename: 'remote-' + remoteMods.size + '.js' });
         wrapRemote(m.exports, requireShim, m);
@@ -701,7 +769,7 @@ async function loadSpider(api, siteKey, extRaw) {
   // 这里把驱动里的 eval( 换成 __sdEval：失败时把 let/const 退化成 var 再跑一次，
   // 既保留直白 eval 的调用方作用域语义，又能兼容这类规则。
   const evalPrologue = 'const __sdEval=(thunk)=>{try{return thunk()}catch(e){throw e}};';
-  const wrapped = `(function(exports, __require, module, __filename, __dirname, __siteKey, __ext){\n${evalPrologue}\n${code}\n;(function(){ try { globalThis.__DRPY_RULE__ = (typeof rule !== 'undefined') ? rule : undefined; } catch(e) {} })();\n})`;
+  const wrapped = `(function(exports, __require, module, __filename, __dirname, __siteKey, __ext){\n${evalPrologue}\n${code}\n;(function(){ try { if (typeof __JS_SPIDER__ !== 'undefined') { globalThis.__JS_SPIDER__ = __JS_SPIDER__; exports.__JS_SPIDER__ = __JS_SPIDER__; } } catch(e) {} try { if (typeof __jsEvalReturn === 'function') exports.__jsEvalReturn = __jsEvalReturn; } catch(e) {} try { globalThis.__DRPY_RULE__ = (typeof rule !== 'undefined') ? rule : undefined; } catch(e) {} })();\n})`;
   const fn = vm.runInContext(wrapped, ctx, { filename: path.basename(api) });
   fn(moduleShim.exports, requireShim, moduleShim, api, path.dirname(api), siteKey, extRaw);
 
@@ -709,6 +777,10 @@ async function loadSpider(api, siteKey, extRaw) {
   if (typeof mod.__jsEvalReturn === 'function') {
     SPIDER = mod.__jsEvalReturn();
     return { style: 'cat' };
+  }
+  if (mod.__JS_SPIDER__ && (typeof mod.__JS_SPIDER__ === 'object' || typeof mod.__JS_SPIDER__ === 'function')) {
+    SPIDER = mod.__JS_SPIDER__;
+    return { style: 'cat-global' };
   }
   if (mod.default) {
     SPIDER = typeof mod.default === 'function' ? mod.default() : mod.default;
@@ -733,7 +805,7 @@ async function loadSpider(api, siteKey, extRaw) {
       return { style: 'drpy-rule', ruleObj };
     }
   }
-  throw new Error('未找到源出口（__jsEvalReturn / export default / exports 方法 / global 方法 / drpy rule）');
+  throw new Error('未找到源出口（__jsEvalReturn / __JS_SPIDER__ / export default / exports 方法 / global 方法 / drpy rule）');
 }
 
 function loadLib(name) {
@@ -773,6 +845,23 @@ function loadLib(name) {
       local: { _kv: new Map(), get(k, key) { return this._kv.get(k + '|' + key) ?? ''; }, set(k, key, v) { this._kv.set(k + '|' + key, v); }, delete(k, key) { this._kv.delete(k + '|' + key); } },
     });
     libCtx.globalThis = libCtx;
+    // 引擎把自己的规则代码交给 eval 执行，规则里可能直接访问 CryptoJS/gbkTool。
+    // 这两个对象不能只依赖源码里的 import：远程库失败或 UMD 分支不设 global 时都会缺。
+    // 递归保护：加载 crypto-js/gbk 自身时不再重复注入。
+    if (base !== 'crypto-js' && base !== 'gbk') {
+      try {
+        const cjs = loadLib('crypto-js.js');
+        const cjsObj = cjs && (cjs.default || cjs);
+        if (cjsObj) libCtx.CryptoJS = cjsObj;
+      } catch (e) { process.stderr.write('[inject CryptoJS fail] ' + (e && e.message ? e.message : e) + '\n'); }
+    }
+    if (base !== 'gbk' && base !== 'crypto-js') {
+      try {
+        const gbk = loadLib('gbk.js');
+        const gbkFn = gbk && (gbk.gbkTool || gbk.default || gbk);
+        if (typeof gbkFn === 'function') libCtx.gbkTool = gbkFn;
+      } catch (e) { process.stderr.write('[inject gbkTool fail] ' + (e && e.message ? e.message : e) + '\n'); }
+    }
     // 引擎/模板源可能直接引用 muban；已有缓存时塞进去（不在这里递归加载，避免死循环）
     if (__mubanCache) libCtx.muban = __mubanCache;
     const mod = { exports: {} };
