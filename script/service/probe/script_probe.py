@@ -55,7 +55,7 @@ SPIDER_JS_CACHE_ROOT = os.path.join(SPIDER_JS_ROOT, "cache")
 SPIDER_JS_EXT_ROOT = os.path.join(SPIDER_JS_ROOT, "ext")
 # py 爬虫运行时的工作目录（CatVod 风格脚本会把 cache_*.json 写到 cwd）：
 # 统一放 output/cache，不再污染项目根目录；每轮探测结束清空内容（目录保留）。
-# 4K 阶段在主进程直接调 PyRuntime，base/spider.py 也把缓存绝对路径固定到该目录。
+# 4K 阶段在主进程直接调 PyRuntime，script/vendor/base/spider.py 也把缓存绝对路径固定到该目录。
 PY_RUNTIME_CACHE_DIR = os.path.join(BASE_DIR, "output/cache/spider_py_work")
 
 # 视为"可落盘"的等级（py 脚本搬到 output/spider/py；js 一律下载即落盘）

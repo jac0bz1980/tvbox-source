@@ -159,7 +159,7 @@ start = time.perf_counter()                # ← 未 import time → NameError
 
 **④ `base.spider` 桩没有 helper 方法 —— 头号杀手**
 
-`runtimes/py_base.py` 的 `Spider` 只有空契约方法，**没有 `fetch/post/html/regStr/cleanText/removeHtmlTags/getCache/setCache`**；而 `py_runtime._ensure_base_modules()` 会**无条件**执行 `sys.modules["base.spider"] = 桩`，把宿主项目的真实 `base/spider.py` 覆盖掉。
+`runtimes/py_base.py` 的 `Spider` 只有空契约方法，**没有 `fetch/post/html/regStr/cleanText/removeHtmlTags/getCache/setCache`**；而 `py_runtime._ensure_base_modules()` 会**无条件**执行 `sys.modules["base.spider"] = 桩`，把真实 `script/vendor/base/spider.py` 覆盖掉。
 
 实测（`新影视.py`）：
 
@@ -226,11 +226,11 @@ tvbox-source/
 
 ### 7.2 必须打的 5 个补丁
 
-**P1：让 py 运行时用宿主项目的 `base.spider`**（替换 `py_runtime._ensure_base_modules`）
+**P1：让 py 运行时用 `script/vendor/base/spider.py`**（替换 `py_runtime._ensure_base_modules`）
 
 ```python
 def _ensure_base_modules(project_root: str | None = None) -> None:
-    """优先把宿主项目的 base/spider.py（含 fetch/post/html/cache 等真实 helper）注册为
+    """优先把 script/vendor/base/spider.py（含 fetch/post/html/cache 等真实 helper）注册为
     base.spider；找不到才退回本包的空桩。原实现无条件覆盖，会让 self.fetch() 全部 AttributeError。"""
     stub = importlib.import_module(".py_base", __package__)
     base_pkg = types.ModuleType("base")
@@ -254,7 +254,7 @@ def _ensure_base_modules(project_root: str | None = None) -> None:
     sys.modules["base.spider"] = real or stub
 ```
 
-并把 `PyRuntime.__init__` 增加 `base_root` 参数，默认 `os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../.."))`（即项目根），透传给 `load_spider`。
+并把 `PyRuntime.__init__` 增加 `base_root` 参数，默认 `os.path.abspath(os.path.join(os.path.dirname(__file__), "../../"))`（即 `script/vendor`，包含 `base/`），透传给 `load_spider`。
 
 **P2：Windows 库路径**：`runner.mjs` 改 `fileURLToPath`（见 6.2⑤）。
 
@@ -660,7 +660,7 @@ enable_js = true
 | `script/vendor/spider_doctor/{cli,report}.py` | 只服务命令行与 HTML 报告，本项目不走 CLI |
 | 全部 `__pycache__/` | 构建产物 |
 
-> 用 AST 从入口（`script/main.py`、`script/entry/{cli,scheduler}.py`、`base/spider.py`）做可达性分析后确认，
+> 用 AST 从入口（`script/main.py`、`script/entry/{cli,scheduler}.py`、`script/vendor/base/spider.py`）做可达性分析后确认，
 > 上述文件均不可达。
 
 **复验结果**
@@ -887,7 +887,7 @@ probe_level = U*100 + B*10         → 0..730
 
 ## B. 为容器化反而必须修的两处
 
-1. `script/requirements.txt` 首行原来是 `; ScriptProbe / spider-doctor 运行时依赖` —— pip **不认 `;` 注释**，会当成非法 requirement 直接构建失败；改为 `#`，并补 `lxml>=5.0`（`base/spider.py` 的 `from lxml import etree`，缺了 py 源退化成空桩，探测结果全 D）、`beautifulsoup4>=4.12`。
+1. `script/requirements.txt` 首行原来是 `; ScriptProbe / spider-doctor 运行时依赖` —— pip **不认 `;` 注释**，会当成非法 requirement 直接构建失败；改为 `#`，并补 `lxml>=5.0`（`script/vendor/base/spider.py` 的 `from lxml import etree`，缺了 py 源退化成空桩，探测结果全 D）、`beautifulsoup4>=4.12`。
 2. 启动路径：入口是 `script/main.py`（不是根目录 `main.py`），内部 `sys.path.insert(0,".")` 要求 CWD=项目根，故镜像 `WORKDIR=/app` + `ENTRYPOINT ["python","script/main.py"]`。
 
 ## C. 运行期关键设定

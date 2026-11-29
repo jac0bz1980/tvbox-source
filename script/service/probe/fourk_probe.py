@@ -704,7 +704,7 @@ class FourKProbe:
         else:
             ext = str(ext_value)
         site_key = str(getattr(item, "key", "") or "")
-        base_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
+        base_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../vendor"))
         groups, diags = [], []
         if not source:
             return groups, [{"title": t, "status": "unsupported", "reason": "无脚本地址"}
@@ -962,7 +962,7 @@ class FourKProbe:
 
         rt = None
         try:
-            base_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
+            base_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../vendor"))
             call_timeout = self._call_timeout_for(deadline, floor=4.0)
             rt = PyRuntime(source, key, ext, timeout=call_timeout, base_root=base_root)
             rt.init(ext)

@@ -4,6 +4,7 @@
 
 ```
 script/vendor/
+├── base/              # FongMi Spider 基类（py 源 from base.spider import Spider）
 ├── spider_doctor/     # 引擎包（core + runtimes）
 └── node_runner/       # js 运行时（必须与 spider_doctor 同级）
 ```
@@ -15,7 +16,7 @@ script/vendor/
 
 | # | 文件 | 改动 | 原因 |
 |---|---|---|---|
-| P1 | `runtimes/py_runtime.py`、`core/pipeline.py` | `use_project_base()`：把宿主项目 `base/spider.py` 注册成 `base.spider`；`probe_site` 增加 `base_root` 参数 | 上游空桩没有 `fetch/post/html/getCache`，`self.fetch()` 直接 `AttributeError`，会让绝大多数 py 源误判为死 |
+| P1 | `runtimes/py_runtime.py`、`core/pipeline.py` | `use_project_base()`：把 `script/vendor/base/spider.py` 注册成 `base.spider`；`probe_site` 增加 `base_root` 参数 | 上游空桩没有 `fetch/post/html/getCache`，`self.fetch()` 直接 `AttributeError`，会让绝大多数 py 源误判为死 |
 | P2 | `node_runner/runner.mjs` | `LIB_DIR` 改用 `fileURLToPath` | Windows 上 `URL.pathname` 得到 `/E:/...`，`path.join` 后路径不存在，内置 js 库全部加载失败 |
 | P3 | `runtimes/js_runtime.py` | `RUNNER` 支持 `SD_NODE_RUNNER` 覆盖 | vendor 目录层级与上游不同，便于迁移 |
 | P4 | `runtimes/py_runtime.py` | `init()` 兼容位置参数 / 关键字参数 | 部分源的 `init` 签名不同 |

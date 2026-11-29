@@ -115,10 +115,10 @@ docker compose -f docker-compose.deploy.yml logs -f
 
 - 定时：默认每天 `03:00`、`15:00`（Asia/Shanghai），对应 UTC `19:00`、`07:00`。
 - 频率由 workflow 的 cron 决定，`--mode once` 不读取 `config.ini` 的 `[scheduled_task]`；想每天只跑一次就改 cron，例如 `0 19 * * *`。
-- 手动：Actions 页面选择 `Run TVBox source (schedule)` → `Run workflow`。
+- 手动：Actions 页面选择 `Run TVBox source (manual once)` → `Run workflow`，可勾选是否清空旧产物、是否提交结果；不提交时产物仍会作为 artifact 上传。定时 workflow 本身也保留了 `workflow_dispatch`，可做无参数手动运行。
 - 运行方式：runner 安装 Python 3.12、Node 22、ffmpeg，执行 `python -m script.main --mode once`。
-- 产物：每轮先清空 `output/tvbox`、`output/moontv`，运行成功后把新文件提交回仓库；同时上传 artifact 和运行日志，artifact 默认保留 14 天。
-- 提交：使用 `github-actions[bot]` 身份，commit message 为 `chore: refresh tvbox/moontv outputs [skip ci]`；如果两个目录没有变化则不提交。运行失败时不提交，仓库保留上一版。
+- 产物：每轮先清空 `output/tvbox`、`output/moontv`，运行成功后把这两个目录和 `output/spider/py`、`output/spider/js`、`output/spider/jar`（不含各自的 `cache/`）提交回仓库；同时上传 artifact 和运行日志，artifact 默认保留 14 天。
+- 提交：使用 `github-actions[bot]` 身份，commit message 为 `chore: refresh tvbox/moontv/spider outputs [skip ci]`；如果没有变化则不提交。运行失败时不提交，仓库保留上一版。
 - 权限：workflow 需要 `contents: write`；如果目标分支开了保护规则，需要允许 GitHub Actions 推送，否则提交会失败。
 - 缓存：`output/cache` 和 `output/spider/*/cache` 通过 `actions/cache` 跨轮恢复，避免每轮都全量重爬；缓存不提交回仓库。
 - 配置：直接使用仓库里的 `config/`，改配置就是改仓库文件后提交。
@@ -203,7 +203,7 @@ docker compose exec tvbox-source ls output/tvbox
 2. **可写目录**：py 爬虫的运行时 cwd 固定为 `output/cache/spider_py_work`（每轮探测前建好、结束后清空内容），jar/js 落到 `output/spider/*`，所以 `/app` 不必可写，**持久化 `output/` 即可**。
 3. **进程回收**：`STOPSIGNAL SIGINT`——程序装了 SIGINT 处理器，会先 terminate 所有 ffprobe 子进程再退出，`stop_grace_period: 30s` 给足时间。用 `SIGTERM` 停会跳过这层清理。
 4. **时区**：`TZ=Asia/Shanghai` + 镜像内 `tzdata`，和 `config.ini` 的 `time_zone` 保持一致；APScheduler 的 cron 才能按北京时间触发。
-5. **依赖**：`script/requirements.txt` 补了 `lxml`、`beautifulsoup4`——`base/spider.py` 用 `lxml.etree`，缺了 py 源会退化成空桩（`Spider.fetch()` 调不通），表现为「py 源全 D」。顺带把原来那行 `;` 注释改成 `#`（pip 不认 `;` 开头的注释，会直接报 Invalid requirement）。
+5. **依赖**：`script/requirements.txt` 补了 `lxml`、`beautifulsoup4`、`pyquery`——`script/vendor/base/spider.py` 用 `lxml.etree`，部分 py 源直接 `from pyquery import PyQuery`，缺了会退化成空桩或直接 `ModuleNotFoundError`，表现为「py 源全 D」。顺带把原来那行 `;` 注释改成 `#`（pip 不认 `;` 开头的注释，会直接报 Invalid requirement）。
 6. **代码体积**：`.dockerignore` 排掉了 `output/`、`__pycache__`、`*.md`、`*.log`，构建上下文只有代码本体。
 
 ## 六、三层探测与导出模板（镜像内已适配）

@@ -11,8 +11,9 @@
   - detailContent(ids_json_string)                          # JSON 数组字符串
   - playerContent(flag, id, vipFlags_json_string)           # JSON 字符串
 
-说明：源代码 `from base.spider import Spider` 通过 sys.modules 注入本包的
-py_base 桩实现（py_base.spider / py_base.base 双名）。
+说明：源代码 `from base.spider import Spider` 默认命中 py_base 桩；
+PyRuntime 初始化时会尝试把 `script/vendor/base/spider.py` 注册为 `base.spider`，
+拿到带 fetch/post/html/getCache 的真实 helper，失败才退回桩。
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ class PyRuntimeError(Exception):
 
 
 def _ensure_base_modules() -> None:
-    """把 base.spider / base 注册进 sys.modules，让源码 `from base.spider import Spider` 命中桩。"""
+    """先把 base.spider / base 注册成桩；PyRuntime 初始化时再尝试替换为真实 base。"""
     py_base_mod = importlib.import_module(".py_base", __package__)
     base_pkg = types.ModuleType("base")
     base_pkg.__path__ = []  # 标记为包
@@ -57,26 +58,48 @@ _ensure_base_modules()
 _STUB_BASE = sys.modules["base.spider"]
 
 
+def _resolve_base_root(base_root: str | None) -> str | None:
+    """返回“包含 base/ 的目录”。
+
+    新布局 base 在 `script/vendor/base`，默认传入 `script/vendor`；
+    同时兼容旧配置/旧环境变量传入项目根（此时自动找 `script/vendor`）。
+    """
+    if not base_root:
+        return None
+    root = os.path.abspath(base_root)
+    if os.path.isfile(os.path.join(root, "base", "spider.py")):
+        return root
+    legacy = os.path.join(root, "script", "vendor")
+    if os.path.isfile(os.path.join(legacy, "base", "spider.py")):
+        return legacy
+    return root
+
+
 def use_project_base(project_root: str | None) -> None:
-    """把宿主项目的 base/spider.py 注册为 base.spider（含 fetch/post/html/getCache 等真实 helper）。
+    """把 `script/vendor/base/spider.py` 注册为 base.spider。
 
     这是 VENDOR 补丁 P1：原实现把空桩无条件写入 sys.modules["base.spider"]，
     会让 `from base.spider import Spider` 拿到没有 fetch() 的桩，源一调用就 AttributeError。
-    找不到项目 base 或加载失败时安全退回桩。
+    找不到真实 base 或加载失败时安全退回桩。
+
+    project_root 传“包含 base/ 的目录”（新布局为 script/vendor）；
+    旧调用传项目根也能自动解析到 script/vendor。
     """
-    if not project_root:
+    root = _resolve_base_root(project_root)
+    if not root:
         return
-    cand = os.path.join(project_root, "base", "spider.py")
+    cand = os.path.join(root, "base", "spider.py")
     if not os.path.isfile(cand):
-        log.warning("未找到项目 base/spider.py（%s），继续使用 py_base 桩", cand)
+        log.warning("未找到真实 base/spider.py（%s），继续使用 py_base 桩", cand)
         return
 
-    if sys.modules.get("base") is None:
+    base_pkg = sys.modules.get("base")
+    if base_pkg is None:
         base_pkg = types.ModuleType("base")
-        base_pkg.__path__ = [os.path.join(project_root, "base")]
         sys.modules["base"] = base_pkg
-    if project_root not in sys.path:
-        sys.path.insert(0, project_root)
+    base_pkg.__path__ = [os.path.join(root, "base")]
+    if root not in sys.path:
+        sys.path.insert(0, root)
 
     spec = importlib.util.spec_from_file_location("base.spider", cand)
     if spec is None or spec.loader is None:
@@ -87,10 +110,12 @@ def use_project_base(project_root: str | None) -> None:
     try:
         spec.loader.exec_module(real)
     except Exception as e:  # noqa: BLE001  缺 requests/lxml 等依赖时退回桩
-        log.warning("加载项目 base.spider 失败，退回桩: %s: %s", type(e).__name__, e)
+        log.warning("加载真实 base.spider 失败，退回桩: %s: %s", type(e).__name__, e)
         sys.modules["base.spider"] = _STUB_BASE
+        base_pkg.spider = _STUB_BASE
     else:
-        log.info("已启用项目 base.spider（真实 helper 版）: %s", cand)
+        base_pkg.spider = real
+        log.info("已启用真实 base.spider（helper 版）: %s", cand)
 
 
 def _fetch(url: str, timeout: float = 30.0) -> bytes:
@@ -186,7 +211,10 @@ class PyRuntime:
 
     def __init__(self, api: str, site_key: str, ext: str, timeout: float = 30.0,
                  base_root: str | None = None):
-        # VENDOR 补丁 P1：先把宿主项目 base/spider.py 挂到 base.spider，再加载源
+        # 未显式传 base_root 时，默认用与本运行时同级的 script/vendor（内含 base/）。
+        if base_root is None:
+            base_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        # VENDOR 补丁 P1：先把 script/vendor/base/spider.py 挂到 base.spider，再加载源
         use_project_base(base_root)
         self.timeout = timeout
         # 源码里的 playerContent()/searchContent() 经常自己发 requests，且不带 timeout。

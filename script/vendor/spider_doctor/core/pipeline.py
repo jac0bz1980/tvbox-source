@@ -282,16 +282,17 @@ def _verify_play(step: StepResult, play_raw: str, ep_url: str,
 
 
 def default_base_root() -> str:
-    """VENDOR 补丁 P1：宿主项目根目录（含 base/spider.py）。
+    """VENDOR 补丁 P1：返回包含 base/ 的目录（新布局为 script/vendor）。
 
     优先环境变量 SD_BASE_ROOT；否则按 vendor 布局向上推：
-    script/vendor/spider_doctor/core → ../../../../ = 项目根。
+    script/vendor/spider_doctor/core → ../.. = script/vendor。
+    SD_BASE_ROOT 兼容传项目根：use_project_base 会自动解析到 script/vendor。
     """
     env = os.environ.get("SD_BASE_ROOT")
     if env:
         return env
     return os.path.abspath(
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..")
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
     )
 
 
