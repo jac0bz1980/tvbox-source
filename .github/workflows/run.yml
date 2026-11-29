@@ -69,32 +69,16 @@ jobs:
           mkdir -p output/tvbox output/moontv
 
       - name: Run once
+        id: run
         shell: bash
         run: |
           set -o pipefail
           mkdir -p output
           python -m script.main --mode once 2>&1 | tee "output/run-${GITHUB_RUN_ID}.log"
 
-      - name: Commit exports to repository
-        if: success()
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add -f -A -- output/tvbox output/moontv
-          if git diff --cached --quiet; then
-            echo "没有变化，跳过提交"
-            exit 0
-          fi
-
-          git commit -m "chore: refresh tvbox/moontv outputs [skip ci]"
-
-          # 防止远程分支在运行期间有新提交，先 rebase 再推
-          git fetch origin "${GITHUB_REF_NAME}"
-          git rebase "origin/${GITHUB_REF_NAME}"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
-
+      # 先上传产物、保存缓存，再处理 git。
+      # 运行时还会改动 output 下已跟踪的缓存文件，提交导出结果后工作区并不干净；
+      # 如果先 rebase 会报 "cannot rebase: You have unstaged changes"。
       - name: Upload output artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -108,7 +92,7 @@ jobs:
           retention-days: 14
 
       - name: Save runtime cache
-        if: success()
+        if: steps.run.outcome == 'success'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -117,3 +101,36 @@ jobs:
             output/spider/js/cache
             output/spider/jar/cache
           key: tvbox-cache-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Commit exports to repository
+        if: steps.run.outcome == 'success'
+        shell: bash
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -f -A -- \
+            output/tvbox \
+            output/moontv \
+            output/spider/py \
+            output/spider/js \
+            output/spider/jar \
+            ':!output/spider/py/cache' \
+            ':!output/spider/js/cache' \
+            ':!output/spider/jar/cache'
+          if git diff --cached --quiet; then
+            echo "没有变化，跳过提交"
+            exit 0
+          fi
+
+          git commit -m "chore: refresh tvbox/moontv/spider outputs [skip ci]"
+
+          # 缓存文件、运行日志等不属于本次导出提交，先 stash 掉，
+          # 否则 rebase 会因为工作区有未暂存改动而直接中止。
+          git stash push --include-untracked -m "runtime leftovers before rebase"
+
+          # 防止远程分支在运行期间有新提交，先 rebase 再推
+          git fetch origin "${GITHUB_REF_NAME}"
+          git rebase "origin/${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
