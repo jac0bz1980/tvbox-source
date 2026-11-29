@@ -1,5 +1,7 @@
 # tvbox-source 用户使用说明
 
+本项目为个人自用使用AI编写的tvbox源定制工具。
+
 `tvbox-source` 是一个 TVBox 订阅源生成工具：从订阅地址或 GitHub 抓取站点，清洗去重后做连通性、真测活、视频测速和 4K 探测，最后按 `config/export.json` 生成 TVBox / MoonTV 可用的 JSON。
 
 ## 1. 运行环境
@@ -193,3 +195,10 @@ docker compose -f docker-compose.deploy.yml up -d
 | 官方平台页测速失败 | 检查 `parses` 中该平台是否配置了带 `ext.flag` 的解析器；`VideoProbe/FourKProbe` 会先按 `flag` 调解析器（如 `qiyi/qq/youku/mgtv/bilibili`），解析失败才退回页面嗅探 |
 | 改名没生效 | `Rename=true`；`alias.txt` 的匹配词必须和原 `name` **完全一致** |
 
+## 9. 特别感谢
+
+本项目直接使用或参考模仿了以下项目的源码、架构思路，在此特别感谢！相关源码版权归原作者所有。
+
+[wulalala66/tvbox-spider-doctor](https://github.com/wulalala66/tvbox-spider-doctor)：集成了该项目核心代码
+
+[Guovin/iptv-api](https://github.com/Guovin/iptv-api)：参考模仿其软件框架思路
