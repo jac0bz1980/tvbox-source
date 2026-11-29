@@ -2,6 +2,7 @@
 
 本项目为个人自用使用AI编写的tvbox源定制工具。
 
+
 `tvbox-source` 是一个 TVBox 订阅源生成工具：从订阅地址或 GitHub 抓取站点，清洗去重后做连通性、真测活、视频测速和 4K 探测，最后按 `config/export.json` 生成 TVBox / MoonTV 可用的 JSON。
 
 ## 1. 运行环境
@@ -173,12 +174,15 @@ docker compose -f docker-compose.deploy.yml up -d
 
 ## 7. GitHub Actions
 
-项目有两个 workflow：
+项目有三个 workflow：
 
 - `.github/workflows/docker.yml`：构建 `linux/amd64` + `linux/arm64` 镜像并推 GHCR；可选 SSH 部署到服务器。
-- `.github/workflows/run.yml`：直接在 GitHub runner 跑 `--mode once`，清空并重新生成 `output/tvbox`、`output/moontv`，成功后提交回仓库，同时上传 artifact。
+- `.github/workflows/run.yml`：定时执行 `--mode once`，清空并重新生成 `output/tvbox`、`output/moontv`，成功后提交回仓库，同时上传 artifact。
+- `.github/workflows/manual-run.yml`：只由人工触发的单次运行任务，可选择是否清空旧产物、是否把结果提交回当前分支。
 
 `run.yml` 默认每天 `03:00`、`15:00`（Asia/Shanghai）运行；要改频率就改 workflow 里的 cron。GitHub Actions 的 `GITHUB_TOKEN` 提交不会再次触发 workflow。
+
+手动单次运行：Actions 页面选择 `Run TVBox source (manual once)` → `Run workflow`，按需勾选 `commit_outputs` 和 `clear_exports`。即使不提交，产物和运行日志也会作为 artifact 保留 14 天。
 
 ## 8. 常见问题
 
@@ -194,6 +198,7 @@ docker compose -f docker-compose.deploy.yml up -d
 | 解析器被误删 | 检查 `parse_strict`，默认 `false` 会保留 `alive/unverified/blocked`；只有 `dead` 被删 |
 | 官方平台页测速失败 | 检查 `parses` 中该平台是否配置了带 `ext.flag` 的解析器；`VideoProbe/FourKProbe` 会先按 `flag` 调解析器（如 `qiyi/qq/youku/mgtv/bilibili`），解析失败才退回页面嗅探 |
 | 改名没生效 | `Rename=true`；`alias.txt` 的匹配词必须和原 `name` **完全一致** |
+
 
 ## 9. 特别感谢
 

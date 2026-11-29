@@ -1,0 +1,132 @@
+name: Run TVBox source (manual once)
+
+run-name: TVBox manual once · ${{ github.ref_name }} · @${{ github.actor }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_outputs:
+        description: "运行成功后，把 output/tvbox、output/moontv 提交回当前分支"
+        type: boolean
+        default: true
+      clear_exports:
+        description: "运行前清空 output/tvbox、output/moontv，避免旧文件残留"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tvbox-manual-once-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Shanghai
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  run:
+    name: Manual run once
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: script/requirements.txt
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r script/requirements.txt
+          python -m playwright install --with-deps chromium
+
+      # 恢复最近一轮探测缓存和爬虫缓存，避免手动运行也全量重爬
+      - name: Restore runtime cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            output/cache
+            output/spider/py/cache
+            output/spider/js/cache
+            output/spider/jar/cache
+          key: tvbox-cache-manual-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            tvbox-cache-
+
+      - name: Prepare output directories
+        shell: bash
+        run: |
+          if [[ "${{ inputs.clear_exports }}" == "true" ]]; then
+            rm -rf output/tvbox output/moontv
+          fi
+          mkdir -p output output/tvbox output/moontv
+
+      - name: Run once
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m script.main --mode once 2>&1 | tee "output/run-${GITHUB_RUN_ID}.log"
+
+      - name: Commit exports to repository
+        if: success() && inputs.commit_outputs && github.ref_type == 'branch'
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -f -A -- output/tvbox output/moontv
+          if git diff --cached --quiet; then
+            echo "没有变化，跳过提交"
+            exit 0
+          fi
+
+          git commit -m "chore: refresh tvbox/moontv outputs (manual) [skip ci]"
+
+          # 防止远程分支在运行期间有新提交，先 rebase 再推
+          git fetch origin "${GITHUB_REF_NAME}"
+          git rebase "origin/${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Skip commit notice
+        if: success() && inputs.commit_outputs && github.ref_type != 'branch'
+        run: echo "::warning::当前 ref 不是分支，已跳过提交，产物只保留在 artifact 中"
+
+      - name: Upload output artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tvbox-manual-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            output/tvbox
+            output/moontv
+            output/run-*.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Save runtime cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            output/cache
+            output/spider/py/cache
+            output/spider/js/cache
+            output/spider/jar/cache
+          key: tvbox-cache-manual-${{ github.run_id }}-${{ github.run_attempt }}
