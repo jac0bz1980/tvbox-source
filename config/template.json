@@ -15,42 +15,6 @@
   }
   ],
   "parses": [
-    {
-      "name": "QQTV-千易",
-      "type": 1,
-      "url": "http://8.134.205.252:39466/ceshi/qianyi.php?key=rkd&url=",
-      "ext": {
-        "flag": ["qq", "bilibili", "youku"],
-        "header": {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          "Referer": "https://v.qq.com/"
-        }
-      }
-    },
-    {
-      "name": "QQTV-ZQ",
-      "type": 1,
-      "url": "http://zq0143yimmi.xian.zxtongshuo.cn/qq.php?url=",
-      "ext": {
-        "flag": "qq",
-        "header": {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          "Referer": "https://v.qq.com/"
-        }
-      }
-    },
-    {
-      "name": "腾讯4K-JX4K",
-      "type": 1,
-      "url": "https://jx4k.fuyingapi.top/api/?key=f9ecd007748997c6a81a83c425e9448a&url=",
-      "ext": {
-        "flag": ["qq", "qiyi", "youku", "bilibili"],
-        "header": {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          "Referer": "https://v.qq.com/"
-        }
-      }
-    }
   ],
   "lives": [
     {
