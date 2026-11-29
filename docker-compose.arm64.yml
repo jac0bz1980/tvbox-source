@@ -1,0 +1,40 @@
+# ARM64（linux/arm64 / AArch64）部署文件。
+#
+# 使用前提：宿主机是 ARM64，或 x86 宿主机已安装 buildx + QEMU 做交叉构建。
+# 更推荐直接构建多架构镜像，然后用普通 docker-compose.yml 部署，见 DOCKER.md。
+#
+#   docker compose -f docker-compose.arm64.yml up -d --build
+#   docker compose -f docker-compose.arm64.yml logs -f
+#
+services:
+  tvbox-source:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      platforms:
+        - linux/arm64
+    image: tvbox-source:arm64
+    platform: linux/arm64
+    container_name: tvbox-source-arm64
+    restart: unless-stopped
+
+    environment:
+      TZ: Asia/Shanghai
+      PYTHONUNBUFFERED: "1"
+
+    volumes:
+      - ./config:/app/config
+      - ./output:/app/output
+
+    command: ["--mode", "schedule"]
+
+    ports:
+      - "8000:8000"
+
+    stop_grace_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

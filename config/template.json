@@ -1,0 +1,73 @@
+{
+  "notice": "请勿信视频中任何广告，以防被骗!",
+  "wallpaper": "",
+  "logo": "",
+  "spider": "",
+  "sites": [
+  {
+		"key": "py_douban11",
+		"name": "首页",
+		"type": 3,
+		"api": "https://clun.top/py/douban.py",
+		"changeable": 0,
+		"searchable": 0,
+		"filterable": 0
+  }
+  ],
+  "parses": [
+    {
+      "name": "QQTV-千易",
+      "type": 1,
+      "url": "http://8.134.205.252:39466/ceshi/qianyi.php?key=rkd&url=",
+      "ext": {
+        "flag": ["qq", "bilibili", "youku"],
+        "header": {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          "Referer": "https://v.qq.com/"
+        }
+      }
+    },
+    {
+      "name": "QQTV-ZQ",
+      "type": 1,
+      "url": "http://zq0143yimmi.xian.zxtongshuo.cn/qq.php?url=",
+      "ext": {
+        "flag": "qq",
+        "header": {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          "Referer": "https://v.qq.com/"
+        }
+      }
+    },
+    {
+      "name": "腾讯4K-JX4K",
+      "type": 1,
+      "url": "https://jx4k.fuyingapi.top/api/?key=f9ecd007748997c6a81a83c425e9448a&url=",
+      "ext": {
+        "flag": ["qq", "qiyi", "youku", "bilibili"],
+        "header": {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          "Referer": "https://v.qq.com/"
+        }
+      }
+    }
+  ],
+  "lives": [
+    {
+      "name": "IPTV-API",
+      "type": 0,
+      "url": "https://guovin.github.io/iptv-api/ipv4.m3u",
+      "playerType": 2
+    },
+    {
+      "name": "Kimentanm",
+      "type": 0,
+      "url": "https://raw.githubusercontent.com/Kimentanm/aptv/refs/heads/master/m3u/iptv.m3u",
+      "playerType": 2
+    }
+  ],
+  "doh": [],
+  "rules": [],
+  "flags" : [ "youku", "qq", "iqiyi", "qiyi", "letv", "sohu", "tudou", "pptv", "mgtv" ],
+  "ads": []
+}

@@ -1,0 +1,41 @@
+# 运行产物（容器内重新生成，挂 volume 持久化）
+output/
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Node
+node_modules/
+npm-debug.log*
+
+# 编辑器 / 版本控制 / CI / 系统垃圾
+.git/
+.gitignore
+.github/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 本地环境变量（可能含 GHCR/部署凭据）
+.env
+.env.*
+
+# 临时与调试
+_t_*.py
+_tmpdbg/
+*.log
+*.tmp
+
+# 文档（镜像里不需要）
+*.md
+docs/
+
+# 打包产物
+*.tar
+*.tar.gz
+*.zip

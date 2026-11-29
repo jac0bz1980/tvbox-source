@@ -1,0 +1,23 @@
+{
+  "_comment": "parse_probe 官方平台测活样本。每个平台建议 1-2 条公开、非会员、非地区限制的播放页；失效时换新链接，不要把解析器误判为死链。",
+  "qq": [
+    "https://v.qq.com/x/page/k4102b5k1da.html",
+    "https://v.qq.com/x/page/d4101mqtx51.html"
+  ],
+  "qiyi": [
+    "https://www.iqiyi.com/v_1fl5vbynu54.html",
+    "https://www.iqiyi.com/v_226vd5pgu5o.html"
+  ],
+  "youku": [
+    "https://v.youku.com/v_show/id_XNjU4MjI5MDIxMg==.html",
+    "https://v.youku.com/v_show/id_XNTIwNTM3MjUzNg==.html"
+  ],
+  "mgtv": [
+    "https://www.mgtv.com/b/492693/18377343.html",
+    "https://w.mgtv.com/b/492693/18377343.html"
+  ],
+  "bilibili": [
+    "https://www.bilibili.com/bangumi/play/ss317366?theme=movie",
+    "https://www.bilibili.com/bangumi/play/ep5580221?from_spmid=666.25.episode.0"
+  ]
+}

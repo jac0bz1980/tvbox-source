@@ -1,0 +1,239 @@
+"""
+读取 config.ini、blacklist.txt、template.json、subscribe.txt
+组装并返回 AppSettings 对象。
+已移除旧代码的兼容 getter（get_cms_speed_cfg 等），业务层直接读 AppSettings 属性。
+"""
+import os
+import configparser
+from typing import Set, List
+from script.config.settings import AppSettings
+# 项目根目录自动计算（本项目位于 <root>/src/config/）
+BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../"))
+# 路径常量定义
+CONFIG_DIR = os.path.join(BASE_DIR, "config")
+OUTPUT_DIR = os.path.join(BASE_DIR, "output")
+CONFIG_INI = os.path.join(CONFIG_DIR, "config.ini")
+SUBSCRIBE_TXT = os.path.join(CONFIG_DIR, "subscribe.txt")
+BLACKLIST_TXT = os.path.join(CONFIG_DIR, "blacklist.txt")
+# 新增 siteclass.txt 路径，与黑名单同目录
+SITECLASS_TXT = os.path.join(CONFIG_DIR, "siteclass.txt")
+EXPORT_JSON = os.path.join(CONFIG_DIR, "export.json")
+TEMPLATE_JSON = os.path.join(CONFIG_DIR, "template.json")
+ALIAS_TXT = os.path.join(CONFIG_DIR, "alias.txt")
+# 内置默认常量（对应原 config_loader.py 常量）
+MAX_RECURSION_DEPTH = 10
+SPIDER_CHECK_TIMEOUT = 8
+DOMAIN_PING_TIMEOUT_DEFAULT = 3
+CMS_API_TIMEOUT_DEFAULT = 7
+PARSE_TEST_TIMEOUT_DEFAULT = 6
+LIVE_CHECK_TIMEOUT_DEFAULT = 5
+PARSE_THREAD_POOL_DEFAULT = 16
+LIVE_THREAD_POOL_DEFAULT = 12
+CSP_THREAD_POOL_DEFAULT = 16
+FFPROBE_RUN_TIMEOUT_DEFAULT = 25
+FFPROBE_WINDOW_DEFAULT = 8.0
+FFPROBE_MIN_SAMPLES_DEFAULT = 6
+
+
+def _inner_load_blacklist(file_path: str) -> Set[str]:
+    """读取 blacklist.txt，# 开头为注释，返回字符串集合。"""
+    bl_set: Set[str] = set()
+    if not os.path.exists(file_path):
+        return bl_set
+    with open(file_path, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            if line.startswith("#"):
+                continue
+            bl_set.add(line)
+    return bl_set
+
+
+def load_app_settings() -> AppSettings:
+    """主入口：加载全部配置，组装 AppSettings 对象。"""
+    cfg = configparser.ConfigParser()
+    cfg.read(CONFIG_INI, encoding="utf-8")
+    # -------- cms section --------
+    sec_cms = "cms"
+    speed_min_ratio = cfg.getfloat(sec_cms, "speed_min_ratio", fallback=0.8)
+    speed_min_kbps = cfg.getfloat(sec_cms, "speed_min_kbps", fallback=300.0)
+    ffprobe_window = cfg.getfloat(sec_cms, "ffprobe_window", fallback=FFPROBE_WINDOW_DEFAULT)
+    ffprobe_min_samples = cfg.getint(sec_cms, "ffprobe_min_samples", fallback=FFPROBE_MIN_SAMPLES_DEFAULT)
+    cms_search = cfg.getboolean(sec_cms, "cms_search", fallback=True)
+    github_token = cfg.get(sec_cms, "github_token", fallback="").strip()
+    github_search_query_raw = cfg.get(sec_cms, "github_search_query", fallback="provide/vod").strip()
+    github_search_query_list = [q.strip() for q in github_search_query_raw.split(",") if q.strip()]
+    github_page_max = cfg.getint(sec_cms, "github_max_page", fallback=3)
+    github_search_per_page = cfg.getint(sec_cms, "github_search_per_page", fallback=50)
+    # -------- sources section --------
+    sec_src = "sources"
+    open_tvbox_subscribe = cfg.getboolean(sec_src, "open_tvbox_subscribe", fallback=False)
+    open_github_source = cfg.getboolean(sec_src, "open_github_source", fallback=False)
+
+    # -------- scheduled_task --------
+    sec_sched = "scheduled_task"
+    tz = cfg.get(sec_sched, "time_zone", fallback="Asia/Shanghai").strip()
+    update_mode = cfg.get(sec_sched, "update_mode", fallback="interval").strip()
+    run_on_startup = cfg.getboolean(sec_sched, "run_on_startup", fallback=False)
+    update_interval_hour = cfg.getint(sec_sched, "update_interval_hour", fallback=12)
+    cron_time_raw = cfg.get(sec_sched, "cron_time_list", fallback="03:00,15:00").strip()
+    cron_time_list = [x.strip() for x in cron_time_raw.split(",") if x.strip()]
+    # -------- spider_probe section（脚本真测活） -------------
+    sec_sp = "spider_probe"
+    script_probe_timeout = cfg.getint(sec_sp, "SCRIPT_PROBE_TIMEOUT", fallback=30)
+    script_probe_search = cfg.getboolean(sec_sp, "search", fallback=True)
+    script_probe_enable_py = cfg.getboolean(sec_sp, "enable_py", fallback=True)
+    script_probe_enable_js = cfg.getboolean(sec_sp, "enable_js", fallback=False)
+    script_probe_enable_jar = cfg.getboolean(sec_sp, "enable_jar", fallback=True)
+    thread_pool = cfg.getint(sec_sp, "thread_pool", fallback=4)
+    # 下载限流 / 镜像（GitHub raw 503 "Backend.max_conn reached" 相关）
+    download_host_limit = cfg.getint(sec_sp, "download_host_limit", fallback=0)
+    script_probe_github_proxy = cfg.get(sec_sp, "github_proxy", fallback="").strip()
+    # -------- [probe] 解析器/直播源探测（HTTP 可达性） --------
+    sec_probe = "probe"
+    parse_test_timeout = cfg.getint(sec_probe, "parse_timeout", fallback=PARSE_TEST_TIMEOUT_DEFAULT)
+    parse_thread_pool = cfg.getint(sec_probe, "parse_thread_pool", fallback=PARSE_THREAD_POOL_DEFAULT)
+    parse_keep_unverified = cfg.getboolean(sec_probe, "parse_keep_unverified", fallback=True)
+    parse_strict = cfg.getboolean(sec_probe, "parse_strict", fallback=False)
+    parse_samples_file = cfg.get(sec_probe, "parse_samples_file", fallback="").strip()
+    live_check_timeout = cfg.getint(sec_probe, "live_timeout", fallback=LIVE_CHECK_TIMEOUT_DEFAULT)
+    live_thread_pool = cfg.getint(sec_probe, "live_thread_pool", fallback=LIVE_THREAD_POOL_DEFAULT)
+    csp_thread_pool = cfg.getint(sec_probe, "csp_thread_pool", fallback=CSP_THREAD_POOL_DEFAULT)
+    browser_sniff = cfg.getboolean(sec_probe, "browser_sniff", fallback=True)
+    browser_sniff_workers = cfg.getint(sec_probe, "browser_sniff_workers", fallback=2)
+    browser_sniff_timeout = cfg.getint(sec_probe, "browser_sniff_timeout", fallback=10)
+    # 视频播放测速总开关已从 [cms] 迁到 [probe]（旧位置保留兼容读取）
+    open_speed_test = cfg.getboolean(
+        sec_probe, "open_speed_test",
+        fallback=cfg.getboolean(sec_cms, "open_speed_test", fallback=True),
+    )
+    video_thread_pool = cfg.getint(sec_probe, "video_thread_pool", fallback=8)
+    video_sniff = cfg.getboolean(sec_probe, "video_sniff", fallback=True)
+    video_sample_limit = cfg.getint(sec_probe, "video_sample_limit", fallback=0)
+    video_max_attempts = cfg.getint(sec_probe, "video_max_attempts", fallback=2)
+    enable_4k_probe = cfg.getboolean(sec_probe, "enable_4k", fallback=True)
+    k4_thread_pool = cfg.getint(sec_probe, "4k_thread_pool", fallback=6)
+    k4_timeout = cfg.getint(sec_probe, "4k_timeout", fallback=12)
+    k4_min_width = cfg.getint(sec_probe, "4k_min_width", fallback=3000)
+    k4_max_lines = cfg.getint(sec_probe, "4k_max_lines", fallback=4)
+    k4_sample_limit = cfg.getint(sec_probe, "4k_sample_limit", fallback=80)
+    # 4K 片名搜索补采：支持逗号 / 中文逗号 / 换行分隔
+    k4_title_probe = cfg.getboolean(sec_probe, "4k_title_probe", fallback=False)
+    k4_title_raw = cfg.get(sec_probe, "4k_test_titles", fallback="")
+    k4_test_titles: List[str] = []
+    for chunk in str(k4_title_raw or "").replace("，", ",").replace("\r", "\n").splitlines():
+        for part in chunk.split(","):
+            title = part.strip()
+            if title and title not in k4_test_titles:
+                k4_test_titles.append(title)
+    k4_title_recent_years = cfg.getint(sec_probe, "4k_title_recent_years", fallback=2)
+    k4_title_max = cfg.getint(sec_probe, "4k_title_max", fallback=0)
+    k4_title_max_lines = cfg.getint(sec_probe, "4k_title_max_lines", fallback=0)
+    k4_title_timeout = cfg.getfloat(sec_probe, "4k_title_timeout", fallback=8.0)
+    k4_site_timeout = cfg.getfloat(sec_probe, "4k_site_timeout", fallback=60.0)
+    k4_phase_timeout = cfg.getfloat(sec_probe, "4k_phase_timeout", fallback=1200.0)
+    k4_episodes_per_line = cfg.getint(sec_probe, "4k_episodes_per_line", fallback=2)
+    k4_exclude_cms = cfg.getboolean(sec_probe, "4k_exclude_cms", fallback=True)
+    # None=未配置，FourKProbe 使用内置清单；空字符串/[]=显式关闭线路过滤。
+    k4_line_exclude_raw = cfg.get(sec_probe, "4k_line_exclude_keywords", fallback=None)
+    if k4_line_exclude_raw is None:
+        k4_line_exclude_keywords = None
+    else:
+        k4_line_exclude_keywords: List[str] = []
+        for chunk in str(k4_line_exclude_raw).replace("，", ",").replace("\r", "\n").splitlines():
+            for part in chunk.split(","):
+                word = part.strip()
+                if word and word not in k4_line_exclude_keywords:
+                    k4_line_exclude_keywords.append(word)
+    probe_parallel = cfg.getboolean(sec_probe, "parallel_probes", fallback=False)
+    # 探测结果缓存（csp/cms）：本次没有的站点沿用上次结果，过期后自动重测
+    enable_probe_cache = cfg.getboolean(sec_probe, "enable_probe_cache", fallback=True)
+    probe_cache_ttl_hours = cfg.getint(sec_probe, "cache_ttl_hours", fallback=24)
+    probe_cache_max_age_hours = cfg.getint(sec_probe, "cache_max_age_hours", fallback=168)
+    # -------- [other] 其他开关 --------
+    sec_other = "other"
+    alias_add_type_suffix = cfg.getboolean(sec_other, "alias_add_type_suffix", fallback=True)
+    av_category_raw = cfg.get(sec_other, "av_category_keywords", fallback="").strip()
+    av_category_keywords = [x.strip() for x in av_category_raw.replace("，", ",").split(",") if x.strip()]
+    # -------- 读取黑名单 --------
+    blacklist_set = _inner_load_blacklist(BLACKLIST_TXT)
+    settings = AppSettings(
+        open_speed_test=open_speed_test,
+        speed_min_ratio=speed_min_ratio,
+        speed_min_kbps=speed_min_kbps,
+        ffprobe_window=ffprobe_window,
+        ffprobe_min_samples=ffprobe_min_samples,
+        cms_search=cms_search,
+        thread_pool=thread_pool,
+        github_token=github_token,
+        github_search_query_list=github_search_query_list,
+        github_page_max=github_page_max,
+        github_search_per_page=github_search_per_page,
+        open_tvbox_subscribe=open_tvbox_subscribe,
+        open_github_source=open_github_source,
+        DOMAIN_PING_TIMEOUT=DOMAIN_PING_TIMEOUT_DEFAULT,
+        CMS_API_TIMEOUT=CMS_API_TIMEOUT_DEFAULT,
+        FFPROBE_RUN_TIMEOUT=FFPROBE_RUN_TIMEOUT_DEFAULT,
+        PARSE_TEST_TIMEOUT=parse_test_timeout,
+        LIVE_CHECK_TIMEOUT=live_check_timeout,
+        parse_thread_pool=parse_thread_pool,
+        parse_keep_unverified=parse_keep_unverified,
+        parse_strict=parse_strict,
+        parse_samples_file=parse_samples_file,
+        browser_sniff=browser_sniff,
+        browser_sniff_workers=browser_sniff_workers,
+        browser_sniff_timeout=browser_sniff_timeout,
+        live_thread_pool=live_thread_pool,
+        csp_thread_pool=csp_thread_pool,
+        video_thread_pool=video_thread_pool,
+        video_sniff=video_sniff,
+        video_sample_limit=video_sample_limit,
+        video_max_attempts=video_max_attempts,
+        enable_4k_probe=enable_4k_probe,
+        k4_thread_pool=k4_thread_pool,
+        k4_timeout=k4_timeout,
+        k4_min_width=k4_min_width,
+        k4_max_lines=k4_max_lines,
+        k4_sample_limit=k4_sample_limit,
+        k4_title_probe=k4_title_probe,
+        k4_test_titles=k4_test_titles,
+        k4_title_recent_years=k4_title_recent_years,
+        k4_title_max=k4_title_max,
+        k4_title_max_lines=k4_title_max_lines,
+        k4_title_timeout=k4_title_timeout,
+        k4_site_timeout=k4_site_timeout,
+        k4_phase_timeout=k4_phase_timeout,
+        k4_episodes_per_line=k4_episodes_per_line,
+        k4_exclude_cms=k4_exclude_cms,
+        k4_line_exclude_keywords=k4_line_exclude_keywords,
+        probe_parallel=probe_parallel,
+        enable_probe_cache=enable_probe_cache,
+        probe_cache_ttl_hours=probe_cache_ttl_hours,
+        probe_cache_max_age_hours=probe_cache_max_age_hours,
+        blacklist_set=blacklist_set,
+        tz=tz,
+        update_mode=update_mode,
+        run_on_startup=run_on_startup,
+        update_interval_hour=update_interval_hour,
+        cron_time_list=cron_time_list,
+        config_dir=CONFIG_DIR,
+        output_dir=OUTPUT_DIR,
+        subscribe_txt_path=SUBSCRIBE_TXT,
+        blacklist_txt_path=BLACKLIST_TXT,
+        siteclass_txt_path=SITECLASS_TXT,
+        alias_txt_path=ALIAS_TXT,
+        export_json_path=EXPORT_JSON,
+        template_json_path=TEMPLATE_JSON,
+        script_probe_timeout=script_probe_timeout,
+        script_probe_search=script_probe_search,
+        script_probe_enable_py=script_probe_enable_py,
+        script_probe_enable_js=script_probe_enable_js,
+        script_probe_enable_jar=script_probe_enable_jar,
+        script_probe_github_proxy=script_probe_github_proxy,
+        download_host_limit=download_host_limit,
+        alias_add_type_suffix=alias_add_type_suffix,
+        av_category_keywords=av_category_keywords,
+    )
+    return settings

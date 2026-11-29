@@ -1,0 +1,237 @@
+"""
+tvbox.json 完整订阅源导出器，基于export.json多任务导出
+每个任务独立执行：类型过滤 → class过滤 → demo过滤 → probe_level剔除 → 别名&类型标记 → 去av + 分类涉黄拆分 → 切片 → 模板合并输出
+"""
+import json
+from pathlib import Path
+from typing import Dict, Any, List
+from script.service.export.base_exporter import BaseExporter
+from script.service.export.exporter_helper import (
+    load_template,
+    safe_slice,
+    filter_out_av_cms,
+    rewrite_gh_temp_keys,
+    load_demo_keywords,
+    filter_by_demo_keywords,
+    load_export_tasks,
+    filter_by_site_type,
+    load_alias_map,
+    apply_alias_and_tag,
+    apply_normal_categories,
+    filter_by_video_quality,
+)
+from script.utils import merge_template_array
+from script.utils.log_helper import log_debug, log_error, log_info
+from script.model.extra_model import ads_item_list_to_str, flags_item_list_to_str
+from script.model.site_model import CspSite, CmsSite
+from script.model.export_task_model import ExportTaskItem
+
+
+def _probe_kind_of(site) -> str:
+    """统一推断站点探针类型：优先读 additional["probe_kind"]，缺失时按 api/jar 形态兜底。"""
+    add = getattr(site, "additional", None) or {}
+    kind = add.get("probe_kind")
+    if kind:
+        return str(kind)
+    api = (getattr(site, "api", "") or "").strip().lower()
+    if api.endswith(".py"):
+        return "py"
+    if api.endswith(".js"):
+        return "js"
+    if api.startswith("csp_"):
+        return "jar"
+    return "csp"
+
+
+def filter_by_probe_level(csp_list: List[CspSite], min_probe_level: int) -> List[CspSite]:
+    """
+    按统一计分（score.py：U*100+B*10）剔除不达标的运行时站点。
+
+    规则：
+    - 参与过滤的类型：py / js / jar / cms / t4（有运行时或可判定的）
+    - 不参与的类型：csp / live / parse（只有连通性，没有五步链路）
+    - min_probe_level <= 0 → 不过滤
+    - probe_level 缺失（探针没跑 / 被 skip）→ 放行并记录 debug，绝不因为"没测"而删站
+    - 低于阈值 → 剔除；逐站记录走 debug，任务级汇总走 info
+    """
+    out = []
+    filtered_kinds = ("py", "js", "jar", "cms", "t4")
+    for site in csp_list:
+        if min_probe_level <= 0:
+            out.append(site)
+            continue
+        kind = _probe_kind_of(site)
+        if kind not in filtered_kinds:
+            out.append(site)
+            continue
+        additional = getattr(site, "additional", None) or {}
+        if "probe_level" not in additional:
+            log_debug(
+                f"导出放行（未探测，无 probe_level）key={site.key} kind={kind} "
+                f"status={additional.get('probe_status')}"
+            )
+            out.append(site)
+            continue
+        real_level = additional.get("probe_level") or 0
+        if real_level < min_probe_level:
+            log_debug(
+                f"导出剔除 key={site.key} kind={kind} name={site.name} "
+                f"probe_level={real_level} < 阈值={min_probe_level} "
+                f"sig={(additional.get('probe_bits') or {}).get('sig')}"
+            )
+            continue
+        out.append(site)
+    return out
+
+
+class TvBoxExporter(BaseExporter):
+    def export(self, data: Dict[str, Any], output_dir: str) -> None:
+        """
+        :param data: {
+            "csp":[CspSite], "cms":[CmsSite], "parses":[...], "lives":[...], "ads":[...], "rules":[...], "doh":[...], "flags":[...],
+            "setting":{"export_json_path":"xxx", "config_dir":"xxx", "alias_txt_path":"xxx"}
+        }
+        """
+        setting = data.get("setting", {})
+        export_json_path = setting.get("export_json_path", "")
+        config_dir = setting.get("config_dir", "")
+        alias_txt_path = setting.get("alias_txt_path", "")
+        task_list: List[ExportTaskItem] = load_export_tasks(export_json_path, config_dir)
+        if not task_list:
+            log_info("TvBoxExporter: export.json不存在或者无导出任务，跳过")
+            return
+
+        raw_csp: List[CspSite] = data.get("csp", [])
+        raw_cms: List[CmsSite] = data.get("cms", [])
+        raw_parses = data.get("parses", [])
+        raw_lives = data.get("lives", [])
+        raw_ads = data.get("ads", [])
+        raw_rules = data.get("rules", [])
+        raw_doh = data.get("doh", [])
+        raw_flags = data.get("flags", [])
+
+        # 全局读取别名映射，所有导出任务共用一份alias配置
+        alias_config = load_alias_map(alias_txt_path)
+        # [other] av_category_keywords：正常订阅里要把这些涉黄分类名从 categories 剔掉
+        av_keywords = setting.get("av_category_keywords") or None
+        # [other] alias_add_type_suffix：改名时是否追加 [jar]/[py]/... 类型后缀
+        add_suffix = bool(setting.get("alias_add_type_suffix", True))
+        if alias_config:
+            log_info(f"TvBoxExporter:加载alias别名配置，共{len(alias_config)}条别名规则，"
+                     f"类型后缀={'开' if add_suffix else '关'}")
+        else:
+            log_info("TvBoxExporter:未找到alias.txt（或无有效规则），跳过别名替换与类型后缀（站点名原样保留）")
+
+        sub_dir = Path(output_dir) / "tvbox"
+        sub_dir.mkdir(parents=True, exist_ok=True)
+
+        for task in task_list:
+            log_info(f"==== TvBoxExporter 开始生成文件: {task.FileName} ====")
+            try:
+                tpl = load_template(task.TemplateFile, config_dir)
+            except (FileNotFoundError, ValueError) as exc:
+                log_error(f"任务[{task.FileName}] 模板加载失败，跳过该任务: {exc}")
+                continue
+            if task.TemplateFile:
+                log_info(f"任务[{task.FileName}] 使用指定模板: {task.TemplateFile}")
+            else:
+                log_info(f"任务[{task.FileName}] 未指定模板，使用默认 template.json")
+            # 每个任务使用原始全量数据副本，互不干扰
+            work_csp = raw_csp.copy()
+            work_cms = raw_cms.copy()
+
+            # ① SiteType 站点类型过滤
+            work_csp, work_cms = filter_by_site_type(work_csp, work_cms, task.SiteType)
+
+            # ② SiteClass 分类白名单过滤
+            if task.SiteClass:
+                work_csp = [s for s in work_csp if getattr(s, "site_class", None) in task.SiteClass]
+                work_cms = [s for s in work_cms if getattr(s, "site_class", None) in task.SiteClass]
+
+            # ③ DemoFile关键词过滤
+            demo_full_path = ""
+            if task.DemoFile:
+                demo_full_path = Path(config_dir) / task.DemoFile
+                demo_keys = load_demo_keywords(str(demo_full_path))
+                if demo_keys:
+                    log_info(f"任务[{task.FileName}] 使用DemoFile={task.DemoFile},关键词数:{len(demo_keys)}")
+                    work_csp = filter_by_demo_keywords(work_csp, demo_keys)
+                    work_cms = filter_by_demo_keywords(work_cms, demo_keys)
+
+            # ==========④按统一计分 probe_level 剔除不达标站点（csp 脚本源 + cms 接口源）==========
+            if task.probe_level:
+                csp_before, cms_before = len(work_csp), len(work_cms)
+                work_csp = filter_by_probe_level(work_csp, task.probe_level)
+                work_cms = filter_by_probe_level(work_cms, task.probe_level)
+                log_info(
+                    f"任务[{task.FileName}] probe_level>={task.probe_level} 过滤："
+                    f"csp {csp_before}->{len(work_csp)}（剔除 {csp_before - len(work_csp)}），"
+                    f"cms {cms_before}->{len(work_cms)}（剔除 {cms_before - len(work_cms)}）"
+                )
+
+            # ④′ 第三层过滤：视频测速按速度阈值剔除；only_4k 只留实测 4K；only_4k_label 只留标记为 4K 但未实测达标的站
+            if task.speed_min_kbps or task.only_4k or task.only_4k_label:
+                work_csp = filter_by_video_quality(
+                    work_csp, task.speed_min_kbps, task.only_4k, task.only_4k_label)
+                work_cms = filter_by_video_quality(
+                    work_cms, task.speed_min_kbps, task.only_4k, task.only_4k_label)
+
+            # ⑤别名替换 + 追加站点类型后缀标记（本任务 Rename=false 则完全不改名；
+            #    alias 缺失同样不改名，后缀由 [other] 开关控制）
+            if task.Rename:
+                if alias_config or add_suffix:
+                    work_csp = apply_alias_and_tag(work_csp, alias_config, add_suffix)
+                    work_cms = apply_alias_and_tag(work_cms, alias_config, add_suffix)
+            else:
+                log_info(f"任务[{task.FileName}] Rename=false：跳过别名替换与类型后缀")
+
+            # ⑥ cms剔除av站点（is_av=True：域名/文本命中），并给剩余正常站点补 categories
+            #    —— 涉黄分类名从 categories 里剔掉，只写剩余正常分类名
+            work_cms = filter_out_av_cms(work_cms)
+            if work_cms:
+                work_cms = apply_normal_categories(work_cms, av_keywords)
+
+            # ⑦ 数量切片；值=0直接清空；None不限制
+            if task.sites_csp_num == 0:
+                work_csp = []
+            elif task.sites_csp_num is not None:
+                work_csp = safe_slice(work_csp, task.sites_csp_num)
+
+            if task.sites_cms_num == 0:
+                work_cms = []
+            elif task.sites_cms_num is not None:
+                work_cms = safe_slice(work_cms, task.sites_cms_num)
+
+            rewrite_gh_temp_keys(work_cms)
+
+            # parses
+            if task.parses_num == 0:
+                work_parses = []
+            elif task.parses_num is not None:
+                work_parses = safe_slice(raw_parses, task.parses_num)
+            else:
+                work_parses = raw_parses.copy()
+
+            # lives
+            if task.lives_num == 0:
+                work_lives = []
+            elif task.lives_num is not None:
+                work_lives = safe_slice(raw_lives, task.lives_num)
+            else:
+                work_lives = raw_lives.copy()
+
+            log_info(f"任务[{task.FileName}] csp={len(work_csp)} cms={len(work_cms)} parses={len(work_parses)} lives={len(work_lives)}")
+
+            site_objs = [i.to_dict() for i in work_csp] + [i.to_dict() for i in work_cms]
+            tpl["sites"] = merge_template_array(tpl.get("sites", []), site_objs)
+            tpl["parses"] = merge_template_array(tpl.get("parses", []), [i.to_dict() for i in work_parses])
+            tpl["lives"] = merge_template_array(tpl.get("lives", []), [i.to_dict() for i in work_lives])
+            tpl["ads"] = merge_template_array(tpl.get("ads", []), ads_item_list_to_str(raw_ads))
+            tpl["flags"] = merge_template_array(tpl.get("flags", []), flags_item_list_to_str(raw_flags))
+            tpl["rules"] = merge_template_array(tpl.get("rules", []), [i.to_dict() for i in raw_rules])
+            tpl["doh"] = merge_template_array(tpl.get("doh", []), [i.to_dict() for i in raw_doh])
+
+            out_file = sub_dir / task.FileName
+            with open(out_file, "w", encoding="utf-8") as f:
+                json.dump(tpl, f, ensure_ascii=False, indent=2)
+            log_info(f"✅生成完成: {out_file.absolute()}")

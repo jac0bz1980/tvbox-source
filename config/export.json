@@ -1,0 +1,131 @@
+{
+  "export": [
+    {
+      "FileName": "full.json",
+      "SiteType": [
+        "jar",
+        "py",
+        "js",
+        "cms",
+        "t4"
+      ],
+      "SiteClass": [],
+      "DemoFile": "",
+      "TemplateFile": "",
+      "probe_level": 0,
+      "sites_csp_num": 9999,
+      "sites_cms_num": 9999,
+      "parses_num": 9999,
+      "lives_num": 9999,
+      "Rename": false
+    },
+    {
+      "FileName": "tvbox.json",
+      "SiteType": [
+        "jar",
+        "py",
+        "js",
+        "cms",
+        "t4"
+      ],
+      "SiteClass": [
+        "影视"
+      ],
+      "DemoFile": "",
+      "TemplateFile": "",
+      "probe_level": 700,
+      "parses_num": 50,
+      "lives_num": 0,
+      "Rename": true
+    },
+    {
+      "FileName": "clean.json",
+      "SiteType": [
+        "py",
+        "js",
+        "cms",
+        "t4"
+      ],
+      "SiteClass": [],
+      "DemoFile": "",
+      "TemplateFile": "",
+      "probe_level": 700,
+      "parses_num": 50,
+      "lives_num": 0,
+      "Rename": true
+    },
+    {
+      "FileName": "4k.json",
+      "SiteType": [
+        "py",
+        "js",
+        "cms",
+        "t4"
+      ],
+      "SiteClass": [],
+      "DemoFile": "",
+      "TemplateFile": "",
+      "probe_level": 700,
+      "only_4k": true,
+      "parses_num": 50,
+      "lives_num": 0,
+      "Rename": false
+    },
+    {
+      "FileName": "js.json",
+      "SiteType": [
+        "js"
+      ],
+      "SiteClass": [],
+      "DemoFile": "",
+      "TemplateFile": "",
+      "probe_level": 700,
+      "parses_num": 50,
+      "lives_num": 0,
+      "Rename": false
+    },
+    {
+      "FileName": "py.json",
+      "SiteType": [
+        "py"
+      ],
+      "SiteClass": [],
+      "DemoFile": "",
+      "TemplateFile": "",
+      "probe_level": 700,
+      "parses_num": 50,
+      "lives_num": 0,
+      "Rename": false
+    },
+    {
+      "FileName": "cms.json",
+      "SiteType": [
+        "cms"
+      ],
+      "SiteClass": [],
+      "DemoFile": "",
+      "TemplateFile": "",
+      "probe_level": 700,
+      "speed_min_kbps": 150,
+      "parses_num": 50,
+      "lives_num": 0,
+      "Rename": true
+    },
+    {
+      "FileName": "demo.json",
+      "SiteType": [
+        "py",
+        "js",
+        "cms",
+        "t4"
+      ],
+      "SiteClass": [],
+      "DemoFile": "demo.txt",
+      "TemplateFile": "",
+      "probe_level": 700,
+      "parses_num": 50,
+      "lives_num": 0,
+      "Rename": true
+    }
+  ]
+}

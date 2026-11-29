@@ -1,0 +1,44 @@
+services:
+  tvbox-source:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: tvbox-source:latest
+    container_name: tvbox-source
+    restart: unless-stopped
+
+    environment:
+      TZ: Asia/Shanghai
+      PYTHONUNBUFFERED: "1"
+      # 没有 ffprobe 时可指向自定义路径（镜像内默认 /usr/bin/ffprobe）
+      # FFPROBE_BIN: /usr/bin/ffprobe
+      # js 运行时默认从 PATH 找 node（镜像内 /usr/local/bin/node）
+      # SD_NODE_RUNNER: /app/script/vendor/node_runner/runner.mjs
+
+    volumes:
+      # 站点名单 / 阈值 / 导出任务：改了不用重新 build
+      # 路径按「本 compose 文件所在目录」解析；若挂了个空目录，
+      # 容器启动时会用镜像内置 config.default 自动补齐初始配置（不覆盖已有文件）
+      - ./config:/app/config
+      # 输出产物持久化（爬虫落盘、tvbox json）
+      - ./output:/app/output
+
+    # 定时模式（读 config.ini [scheduled_task]）
+    command: ["--mode", "schedule"]
+
+    # 单次执行示例：
+    # command: ["--mode", "once"]
+    # 定时 + 同时提供 HTTP 静态服务：
+    # command: ["--mode", "schedule", "--http", "--http-port", "8000"]
+
+    ports:
+      - "8000:8000"
+
+    # 让 docker stop 的宽限时间足够回收 ffprobe 子进程
+    stop_grace_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

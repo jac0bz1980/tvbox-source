@@ -1,0 +1,42 @@
+# 生产/服务器部署用：只拉取已构建好的多架构镜像，不在服务器上 build。
+# 支持 amd64 和 arm64，Docker 会按宿主机架构自动选择 manifest 里的对应镜像。
+#
+# 使用：
+#   cp .env.example .env
+#   # 编辑 .env，至少设置 TVBOX_IMAGE
+#   docker login ghcr.io
+#   docker compose -f docker-compose.deploy.yml pull
+#   docker compose -f docker-compose.deploy.yml up -d
+#
+# GitHub Actions 部署时不要用本文件里的占位镜像，workflow 会通过 TVBOX_IMAGE 传入精确的 digest。
+
+name: tvbox-source
+
+services:
+  tvbox-source:
+    image: ${TVBOX_IMAGE:?set TVBOX_IMAGE in .env, e.g. ghcr.io/owner/tvbox-source:latest}
+    container_name: ${TVBOX_CONTAINER_NAME:-tvbox-source}
+    restart: unless-stopped
+
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      PYTHONUNBUFFERED: "1"
+      # FFPROBE_BIN: /usr/bin/ffprobe
+      # SD_NODE_RUNNER: /app/script/vendor/node_runner/runner.mjs
+
+    volumes:
+      - ${TVBOX_CONFIG_DIR:-./config}:/app/config
+      - ${TVBOX_OUTPUT_DIR:-./output}:/app/output
+
+    command: ["--mode", "schedule"]
+
+    ports:
+      - "${TVBOX_PORT:-8000}:8000"
+
+    stop_grace_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
