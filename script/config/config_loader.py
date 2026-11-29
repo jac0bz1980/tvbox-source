@@ -111,6 +111,7 @@ def load_app_settings() -> AppSettings:
     )
     video_thread_pool = cfg.getint(sec_probe, "video_thread_pool", fallback=8)
     video_sniff = cfg.getboolean(sec_probe, "video_sniff", fallback=True)
+    video_only_cms = cfg.getboolean(sec_probe, "video_only_cms", fallback=True)
     video_sample_limit = cfg.getint(sec_probe, "video_sample_limit", fallback=0)
     video_max_attempts = cfg.getint(sec_probe, "video_max_attempts", fallback=2)
     enable_4k_probe = cfg.getboolean(sec_probe, "enable_4k", fallback=True)
@@ -189,6 +190,7 @@ def load_app_settings() -> AppSettings:
         csp_thread_pool=csp_thread_pool,
         video_thread_pool=video_thread_pool,
         video_sniff=video_sniff,
+        video_only_cms=video_only_cms,
         video_sample_limit=video_sample_limit,
         video_max_attempts=video_max_attempts,
         enable_4k_probe=enable_4k_probe,

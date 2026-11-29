@@ -11,7 +11,9 @@
 - additional["play_lines"] —— [{"flag","url"}] 线路列表，取每条线路第一集；
 - additional["sniff_url"]  —— 拿不到直链但拿到网页地址时用于嗅探（parse/jx=1 场景）。
 
-开关：统一用 [probe] open_speed_test；ffprobe 不可用时本轮全部标 ffprobe_missing。
+开关：统一用 [probe] open_speed_test；[probe] video_only_cms=true 时只测 probe_kind=cms，
+其余有素材的站点直接标 skipped（导出视为“未测速放行”，不会因此删站）。
+ffprobe 不可用时本轮全部标 ffprobe_missing。
 """
 
 from __future__ import annotations
@@ -327,6 +329,7 @@ class VideoProbe:
                  min_samples: int = 6, thread_pool: int = 8,
                  open_speed_test: bool = True, speed_min_kbps: float = 300.0,
                  speed_min_ratio: float = 0.8, sample_limit: int = 0,
+                 only_cms: bool = True,
                  sniff: bool = True, sniff_timeout: float = 8.0,
                  max_attempts: int = 2, browser_sniffer=None,
                  browser_timeout: float = 10.0, parser_resolver=None):
@@ -338,6 +341,7 @@ class VideoProbe:
         self.speed_min_kbps = speed_min_kbps if speed_min_kbps > 0 else 300.0
         self.speed_min_ratio = speed_min_ratio
         self.sample_limit = max(0, int(sample_limit))
+        self.only_cms = bool(only_cms)
         self.sniff = bool(sniff)
         self.sniff_timeout = float(sniff_timeout)
         self.max_attempts = max(1, int(max_attempts))
@@ -366,6 +370,22 @@ class VideoProbe:
             url = line.get("url") if isinstance(line, dict) else ""
             _add(url)
         return list(dict.fromkeys(cands))
+
+    @staticmethod
+    def _probe_kind(item: Any) -> str:
+        """站点探针类型：cms / t4 / py / js / jar 等，由上一阶段写入 additional。"""
+        extra = getattr(item, "additional", None) or {}
+        return str(extra.get("probe_kind") or "").strip().lower()
+
+    @staticmethod
+    def _has_material(extra: dict) -> bool:
+        """是否具备视频测速素材（与导出字段保持一致）。"""
+        return bool(extra.get("play_url") or extra.get("play_page_url")
+                    or extra.get("play_lines") or extra.get("sniff_url"))
+
+    def _is_cms(self, item: Any) -> bool:
+        """严格按 probe_kind=cms 判定；T4 即使复用 CMS 模型也不在 CMS 范围内。"""
+        return self._probe_kind(item) == "cms"
 
     def _resolve_candidate(self, page: str, extra: dict):
         """单个候选 → (可测地址, 来源, 失败状态)。"""
@@ -511,8 +531,12 @@ class VideoProbe:
             extra = getattr(item, "additional", None)
             if extra is None:
                 continue
-            if not (extra.get("play_url") or extra.get("play_page_url")
-                    or extra.get("play_lines") or extra.get("sniff_url")):
+            if self.only_cms and not self._is_cms(item):
+                extra["speed_status"] = "skipped"
+                extra["speed_msg"] = "only_cms"
+                extra["video_ok"] = False
+                continue
+            if not self._has_material(extra):
                 # 深测没拿到任何播放素材：非直连源记 no_media（不算失败），其余 no_url
                 if extra.get("media_direct") is False or str(extra.get("play_kind") or "") in (
                         "token", "cloud", "p2p", "parse"):
@@ -521,10 +545,11 @@ class VideoProbe:
                     extra.setdefault("speed_status", "no_url")
                 extra.setdefault("video_ok", False)
 
-        targets = [it for it in items if (getattr(it, "additional", None) or {}).get("play_url")
-                   or (getattr(it, "additional", None) or {}).get("play_page_url")
-                   or (getattr(it, "additional", None) or {}).get("play_lines")
-                   or (getattr(it, "additional", None) or {}).get("sniff_url")]
+        targets = [
+            it for it in items
+            if self._has_material(getattr(it, "additional", None) or {})
+            and (not self.only_cms or self._is_cms(it))
+        ]
         # 优先级：probe_level 高的先测、延迟低的先测（配合 video_sample_limit 截断时先覆盖优质站点）
         def _prio(it):
             add = getattr(it, "additional", None) or {}
@@ -540,7 +565,7 @@ class VideoProbe:
             for item in rest:
                 item.additional["speed_status"] = "skipped"
         if not targets:
-            log_info("VideoProbe 无可用播放素材，跳过视频测速")
+            log_info(f"VideoProbe 无可用播放素材（范围={'仅CMS' if self.only_cms else '全类型'}），跳过视频测速")
             return items
 
         if not ffprobe_helper.ffprobe_available():
@@ -551,6 +576,7 @@ class VideoProbe:
 
         workers = min(self.thread_pool, len(targets))
         log_info(f"VideoProbe 视频测速开始：候选={len(targets)} 并发={workers} "
+                 f"范围={'仅CMS' if self.only_cms else '全类型'} "
                  f"窗口={self.window_seconds}s 阈值 kbps>={self.speed_min_kbps:.0f} "
                  f"ratio>={self.speed_min_ratio:.2f} 嗅探={self.sniff}")
         t0 = time.perf_counter()
