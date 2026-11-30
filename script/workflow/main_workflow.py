@@ -20,7 +20,7 @@ from script.service.probe import (ProbeManager, UrlProbe, CmsProbe, ParseProbe,
 from script.service.probe.official_parser import OfficialParserResolver
 from script.service.probe import download_helper
 from script.service.probe.probe_cache import ProbeCache
-from script.service.export import ExportManager, TvBoxExporter, MoonTvExporter, AvExporter
+from script.service.export import ExportManager, TvBoxExporter, MoonTvExporter
 from script.model.site_model import CspSite, CmsSite
 from script.model.live_model import LiveItem
 from script.model.parse_model import ParseItem
@@ -449,7 +449,6 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
     em = ExportManager()
     em.register(TvBoxExporter())
     em.register(MoonTvExporter())
-    em.register(AvExporter())
 
 
     export_payload = {
