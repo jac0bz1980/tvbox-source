@@ -115,7 +115,7 @@ docker compose -f docker-compose.deploy.yml logs -f
 
 - 定时：默认每天 `03:00`、`15:00`（Asia/Shanghai），对应 UTC `19:00`、`07:00`。
 - 频率由 workflow 的 cron 决定，`--mode once` 不读取 `config.ini` 的 `[scheduled_task]`；想每天只跑一次就改 cron，例如 `0 19 * * *`。
-- 手动：Actions 页面选择 `Run TVBox source (manual once)` → `Run workflow`，可勾选是否清空旧产物、是否提交结果；不提交时产物仍会作为 artifact 上传。定时 workflow 本身也保留了 `workflow_dispatch`，可做无参数手动运行。
+- 手动：Actions 页面选择 `Run TVBox source (schedule)` → `Run workflow`；当前 workflow 没有额外输入项，每轮都会清空旧产物，运行成功后提交结果。产物和运行日志仍会作为 artifact 上传。
 - 运行方式：runner 安装 Python 3.12、Node 22、ffmpeg，执行 `python -m script.main --mode once`。
 - 产物：每轮先清空 `output/tvbox`、`output/moontv`，运行成功后把这两个目录和 `output/spider/py`、`output/spider/js`、`output/spider/jar`（不含各自的 `cache/`）提交回仓库；同时上传 artifact 和运行日志，artifact 默认保留 14 天。
 - 提交：使用 `github-actions[bot]` 身份，commit message 为 `chore: refresh tvbox/moontv/spider outputs [skip ci]`；如果没有变化则不提交。运行失败时不提交，仓库保留上一版。

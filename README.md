@@ -2,23 +2,51 @@
 
 本项目为个人自用使用AI编写的tvbox源定制工具。
 
-
 `tvbox-source` 是一个 TVBox 订阅源生成工具：从订阅地址或 GitHub 抓取站点，清洗去重后做连通性、真测活、视频测速和 4K 探测，最后按 `config/export.json` 生成 TVBox / MoonTV 可用的 JSON。
 
 ## 1. 运行环境
 
 | 组件 | 要求 | 作用 |
 |---|---|---|
-| Python | 3.11 / 3.12 推荐 | 主程序 |
+| Python | 3.11+，推荐 3.12 | 主程序 |
 | Node.js | 18+，推荐 22 | py/js 脚本源真测活 |
-| ffmpeg / ffprobe | 建议安装 | 视频测速、4K 探测 |
+| ffmpeg / ffprobe | 测速 / 4K 必需 | 视频测速、4K 探测；`ffprobe` 随 ffmpeg 一起安装 |
 | Playwright + Chromium | 可选，推荐安装 | 解析器/播放页无头浏览器嗅探；未安装时自动降级为正则嗅探 |
 | Docker | 可选 | 不想装 Python/Node/ffmpeg/Chromium 时使用 |
 
-ffprobe 不在 `PATH` 时，可以设置环境变量：
+`ffprobe` 不是 Python 包，`pip install` 不会安装它。需要视频测速或 4K 探测时，先按系统安装 ffmpeg：
+
+```bash
+# Windows PowerShell（安装后重开终端让 PATH 生效）
+winget install --id Gyan.FFmpeg -e
+
+# macOS
+brew install ffmpeg
+
+# Debian / Ubuntu
+sudo apt update && sudo apt install -y ffmpeg
+
+# CentOS / RHEL / Fedora
+sudo dnf install -y ffmpeg
+```
+
+安装后确认两个命令都能执行：
+
+```bash
+ffmpeg -version
+ffprobe -version
+```
+
+`ffprobe` 不在 `PATH` 时，可以设置环境变量：
 
 ```bash
 export FFPROBE_BIN=/path/to/ffprobe
+```
+
+Windows PowerShell：
+
+```powershell
+$env:FFPROBE_BIN = "C:\path\to\ffprobe.exe"
 ```
 
 ## 2. 本地快速开始
@@ -26,6 +54,9 @@ export FFPROBE_BIN=/path/to/ffprobe
 在项目根目录执行，不要进入 `script/` 目录：
 
 ```bash
+# 0) 先确认 ffprobe 可用；没有的话按上一节安装 ffmpeg
+ffprobe -version
+
 python -m venv .venv
 source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r script/requirements.txt
@@ -45,6 +76,8 @@ python -m script.main --mode schedule --http --http-port 8000
 ```
 
 `--mode once --http` 跑完一轮后不会退出，会继续提供 HTTP 服务；只跑一次就不要加 `--http`。
+
+如果 `ffprobe` 不可用，程序仍能完成抓取和部分探测，但视频测速与 4K 探测会被跳过，相关站点会标成 `ffprobe_missing`。
 
 ## 3. 配置目录
 
@@ -71,13 +104,17 @@ open_github_source = false    ; 是否从 GitHub 搜 CMS 接口
 
 [probe]
 open_speed_test = true        ; 视频测速总开关
+video_only_cms = true         ; 只测 CMS 类站点；false 时 cms/py/js/t4 有素材的站点都测
 video_sample_limit = 0        ; >0 时本轮最多测多少个站，调小可快速出结果
+video_max_attempts = 3        ; 单站最多尝试几条播放线路
 enable_4k = true              ; 4K 线路探测
-4k_sample_limit = 80          ; 本轮最多探测多少个站（0=不限），优先线路名带 4K 标签的站
-parallel_probes = false       ; parse/live 是否并行；ScriptProbe 固定在 ParseProbe 之后跑
+4k_exclude_cms = true         ; CMS 整站不参与 4K 探测
+4k_sample_limit = 0           ; 本轮最多探测多少个站（0=不限），优先线路名带 4K 标签的站
+4k_title_probe = true         ; 现有素材无 4K 时，按片名 search→detail 补采
+parallel_probes = true        ; parse/live 是否并行；ScriptProbe 固定在 ParseProbe 之后跑
 enable_probe_cache = true     ; 复用上一轮探测结果
 parse_keep_unverified = true  ; 保留未能完成功能验证但 HTTP 可达的解析器
-parse_strict = false          ; true 时只保留功能验证成功的解析器
+parse_strict = true           ; true 时只保留功能验证成功的解析器
 browser_sniff = true          ; 播放页正则嗅探失败时用 Chromium 兜底
 
 [spider_probe]
@@ -90,6 +127,8 @@ update_mode = interval        ; interval 或 time
 update_interval_hour = 24     ; interval 模式间隔小时
 cron_time_list = 03:00,15:00  ; time 模式的时间点
 ```
+
+> 上面的值取自当前 `config/config.ini`；调参后以实际文件为准。
 
 > `config.ini` 里如果填了 GitHub token，不要把真实 token 提交到公开仓库；建议使用低权限 token，并保持仓库私有。
 
@@ -106,16 +145,23 @@ output/
 │   ├── tvbox.json  # 影视分类，probe_level=700，改名
 │   ├── clean.json  # 严格可用，probe_level=700
 │   ├── 4k.json     # 实测 4K 站点
-│   └── js.json / py.json / cms.json
+│   ├── js.json / py.json
+│   ├── cms.json     # CMS 站，speed_min_kbps=150
+│   └── tiny.json    # demo.txt 关键词精简版
 ├── moontv/
 │   ├── moontv.json
 │   └── moontv_encode.json   # base58 编码版
+├── spider/
+│   ├── py/                 # py 源源码、下载缓存和 cache/
+│   ├── js/                 # js 源与 cache/
+│   └── jar/                # jar 源与 cache/
 └── cache/
     ├── probe_cache.json     # csp/cms 探测缓存
+    ├── grep_cooldown.txt    # GitHub 搜索冷却记录
     └── spider_py_work/      # py 爬虫运行时缓存
 ```
 
-`output/tvbox` 里的文件由 `config/export.json` 决定，不是固定名单；删掉某个任务就不会再生成对应文件。
+`output/tvbox` 里的文件由 `config/export.json` 决定，不是固定名单；删掉某个任务就不会再生成对应文件。本地运行时旧任务留下的历史文件不会自动清理，需要时手动删掉 `output/tvbox` 下多余文件。
 
 ## 5. export.json 怎么写
 
@@ -151,6 +197,8 @@ output/
 | `only_4k` | 只保留实测宽度 ≥3000 的站 |
 | `only_4k_label` | 只保留线路名带 4K 标记、但实测未达 3000 的站；与 `only_4k` 同开取并集 |
 
+> 当前 `video_only_cms=true` 时只有 CMS 类站点会产生实测速度；非 CMS 站点标记为 `skipped`，`speed_min_kbps` 过滤会按“未测速放行”处理。
+
 ## 6. Docker 部署
 
 ```bash
@@ -172,17 +220,18 @@ docker compose -f docker-compose.deploy.yml up -d
 
 更完整的镜像构建、GHCR、多架构说明见 `DOCKER.md`。
 
+`docker-compose.yml` 已把 `./config`、`./output` 挂到容器内，改配置或取导出结果直接操作本机目录即可；容器默认跑 `--mode schedule`，单次运行在 compose 的 `command` 里改成 `["--mode", "once"]`。
+
 ## 7. GitHub Actions
 
-项目有三个 workflow：
+仓库当前有两个 workflow：
 
-- `.github/workflows/docker.yml`：构建 `linux/amd64` + `linux/arm64` 镜像并推 GHCR；可选 SSH 部署到服务器。
-- `.github/workflows/run.yml`：定时执行 `--mode once`，清空并重新生成 `output/tvbox`、`output/moontv`，成功后提交回仓库，同时上传 artifact。
-- `.github/workflows/manual-run.yml`：只由人工触发的单次运行任务，可选择是否清空旧产物、是否把结果提交回当前分支。
+- `.github/workflows/docker.yml`：构建 `linux/amd64` + `linux/arm64` 镜像并推 GHCR；配置 `DEPLOY_ENABLED` 变量和 `DEPLOY_*` secrets 后可 SSH 部署到服务器。
+- `.github/workflows/run.yml`：定时执行 `--mode once`，也支持在 Actions 页面手动触发。每次先清空 `output/tvbox`、`output/moontv`，运行成功后把这两个目录和 `output/spider/py`、`output/spider/js`、`output/spider/jar`（不含各自的 `cache/`）提交回仓库，同时上传产物和运行日志 artifact，保留 14 天。
 
 `run.yml` 默认每天 `03:00`、`15:00`（Asia/Shanghai）运行；要改频率就改 workflow 里的 cron。GitHub Actions 的 `GITHUB_TOKEN` 提交不会再次触发 workflow。
 
-手动单次运行：Actions 页面选择 `Run TVBox source (manual once)` → `Run workflow`，按需勾选 `commit_outputs` 和 `clear_exports`。即使不提交，产物和运行日志也会作为 artifact 保留 14 天。
+手动单次运行：Actions 页面选择 `Run TVBox source (schedule)` → `Run workflow`。当前 workflow 没有额外输入项，清空旧产物和提交结果的行为固定在 workflow 文件内。
 
 ## 8. 常见问题
 
@@ -190,12 +239,13 @@ docker compose -f docker-compose.deploy.yml up -d
 |---|---|
 | 没有生成任何文件 | 先看 `config/export.json` 是否存在且 `export` 数组非空；再看日志里的 Export 阶段 |
 | js 源全部被跳过 | `spider_probe.enable_js=true`；`node -v` 能执行；Node 建议 22 |
-| 所有站都没有速度 | 检查 `ffprobe -version`；`open_speed_test=true`；`FFPROBE_BIN` 是否指向正确路径 |
-| 4K 文件为空 | 需要 `enable_4k=true`，且站点 `probe_level >= 700`；4K 判定看实测宽度 ≥3000 |
+| 所有站都没有速度 | 检查 `ffprobe -version`；`open_speed_test=true`；`FFPROBE_BIN` 是否指向正确路径；以及 `video_only_cms` 是否把非 CMS 站点排除了 |
+| 非 CMS 站没有速度 | 正常；`video_only_cms=true` 时只测 CMS，其他类型会标为 `skipped`，导出时按“未测速放行”处理 |
+| 4K 文件为空 | 需要 `enable_4k=true`，站点 `probe_level >= 700`；`4k_exclude_cms=true` 时 CMS 会整站跳过；4K 判定看实测宽度 ≥3000 |
 | 站点越来越少 | 看 `cache_ttl_hours`；缓存会复用上一轮结果，过期后会重测；黑名单/站点分类也会影响 |
-| 跑得太慢 | 先设 `video_sample_limit=200`、`enable_4k=false`、减小 `subscribe.txt`；再逐步加回 |
+| 跑得太慢 | 先保持 `video_only_cms=true`，设 `video_sample_limit=200`、`enable_4k=false`、减小 `subscribe.txt`；再逐步加回 |
 | 解析器大量 `unverified` | 先看 `parse_error` 和 `parse_tried`：多为无浏览器、样本失效或官方平台限制；安装 Playwright 后 type=0 才能真嗅探 |
-| 解析器被误删 | 检查 `parse_strict`，默认 `false` 会保留 `alive/unverified/blocked`；只有 `dead` 被删 |
+| 解析器被误删 | 检查 `parse_strict`。代码默认 `false`，会保留 `alive/unverified/blocked`，只删 `dead`；当前 `config.ini` 为 `true`，只保留 `alive`，误删多时先改回 `false` |
 | 官方平台页测速失败 | 检查 `parses` 中该平台是否配置了带 `ext.flag` 的解析器；`VideoProbe/FourKProbe` 会先按 `flag` 调解析器（如 `qiyi/qq/youku/mgtv/bilibili`），解析失败才退回页面嗅探 |
 | 改名没生效 | `Rename=true`；`alias.txt` 的匹配词必须和原 `name` **完全一致** |
 
