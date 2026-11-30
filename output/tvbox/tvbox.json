@@ -14,111 +14,25 @@
       "filterable": 0
     },
     {
-      "key": "csp_MeijuMi",
-      "api": "csp_MeijuMi",
-      "jar": "https://raw.liucn.cc/box/libs/jar/xyq.jar",
+      "key": "py_oule",
+      "api": "https://clun.top/py/oule.py",
       "type": 3,
-      "name": "美剧迷[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "qlys",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/麒麟影视.py",
-      "type": 3,
-      "name": "🐲麒麟影视2[py]"
-    },
-    {
-      "key": "ZIP0影视",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/ZIP0影视.py",
-      "type": 3,
-      "name": "🚬ZIP0影视[py]"
-    },
-    {
-      "key": "P4_Kuaikan",
-      "api": "csp_Kuaikan",
-      "jar": "https://raw.liucn.cc/box/libs/jar/P4.jar",
-      "type": 3,
-      "name": "快看[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "P4_哔嘀",
-      "api": "csp_Bdys",
-      "jar": "https://raw.liucn.cc/box/libs/jar/P4.jar",
-      "type": 3,
-      "name": "️️💦┃哔嘀┃影视[jar]",
-      "playerType": 1,
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "P4_皮皮虾",
-      "api": "csp_PipiXia",
-      "jar": "https://raw.liucn.cc/box/libs/jar/P4.jar",
-      "type": 3,
-      "name": "🦐┃皮皮┃影视[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "萌米",
-      "api": "csp_AppTT",
-      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
-      "type": 3,
-      "name": "萌米[jar]",
-      "ext": "AO7TcBkd8Iifux0Y8Qze6tVlMg==",
-      "playerType": 1
-    },
-    {
-      "key": "欢视",
-      "api": "csp_AppTT",
-      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
-      "type": 3,
-      "name": "欢视[jar]",
-      "ext": "AO7TcBkd8IPB+BwH4Qma+opv",
-      "playerType": 2,
+      "name": "欧乐影院[py]",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1
     },
     {
-      "key": "南瓜",
-      "api": "csp_NanGua",
-      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
+      "key": "py_文才",
+      "api": "https://clun.top/py/文才影视.py",
       "type": 3,
-      "name": "🎃┃南瓜┃多线[jar]",
-      "playerType": 2,
+      "name": "文才[py]",
+      "ext": {
+        "site": "https://www.hkybqufgh.com,https://www.sizhengxt.com,https://0996zp.com,https://9zhoukj.com/,https://www.sizhengxt.com,https://www.tjrongze.com,https://www.jiabaide.cn,https://cqzuoer.com"
+      },
       "searchable": 1,
       "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "可可",
-      "api": "csp_Kekys",
-      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
-      "type": 3,
-      "name": "可可影视[jar]",
-      "playerType": 2,
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "低端",
-      "api": "csp_Ddrk",
-      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
-      "type": 3,
-      "name": "低端[jar]",
-      "playerType": 2,
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
+      "filterable": 1
     },
     {
       "key": "csp_Vidhub2",
@@ -131,73 +45,10 @@
       "filterable": 1
     },
     {
-      "key": "csp_AppRZ",
-      "api": "csp_AppRZ",
-      "jar": "https://raw.liucn.cc/box/libs/jar/Panda.jar",
+      "key": "韩国电影网",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/韩国电影网.py",
       "type": 3,
-      "name": " 🕵┃忍者┃影视[jar]",
-      "ext": "http://rzys.xyz/",
-      "playerType": 2
-    },
-    {
-      "key": "csp_MeiJu69",
-      "api": "csp_AppYsV2",
-      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
-      "type": 3,
-      "name": "69美剧[jar]",
-      "ext": "https://www.69mj.com/xgapp.php/v2/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "鑫鑫影视",
-      "api": "csp_AppYsV2",
-      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
-      "type": 3,
-      "name": "🥇┃鑫鑫┃App[jar]",
-      "ext": "http://yingszj.xn--654a.cc/api.php/app/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "csp_beijihu",
-      "api": "csp_AppYsV2",
-      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
-      "type": 3,
-      "name": "🎪┃极狐┃App[jar]",
-      "ext": "https://www.kuin.one/api.php/app/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "益达影视",
-      "api": "csp_AppYsV2",
-      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
-      "type": 3,
-      "name": "🌝┃益达┃App[jar]",
-      "ext": "https://myd666.tv/lvdou_api.php/v1.vod",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "yaya",
-      "api": "csp_AppYsV2",
-      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
-      "type": 3,
-      "name": "💮┃鸭鸭┃App[jar]",
-      "ext": "https://yayayaaapp.ynf.icu/api.php/app/",
-      "searchable": 1,
-      "quickSearch": 1
-    },
-    {
-      "key": "达达兔影院",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/达达兔影院.py",
-      "type": 3,
-      "name": "🐇达达兔影院[py]"
+      "name": "🍊韩国电影网[py]"
     },
     {
       "key": "蚂蚁",
@@ -243,16 +94,73 @@
       "changeable": 0
     },
     {
-      "key": "5",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/小橙子影视.py",
+      "key": "飞快TV1",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/飞快TV.py",
       "type": 3,
-      "name": "🍊小橙子影视[py]"
+      "name": "🕊️飞快TV1[py]"
     },
     {
-      "key": "韩国电影网",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/韩国电影网.py",
+      "key": "飞猫影视",
+      "api": "https://raw.githubusercontent.com/hogo18/box/refs/heads/main/py/Ncat.py",
       "type": 3,
-      "name": "🍊韩国电影网[py]"
+      "name": "飞猫[py]",
+      "searchable": 1,
+      "quickSearch": 1
+    },
+    {
+      "key": "wzxxcz_3fffd6089bb4",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/南瓜.py",
+      "type": 3,
+      "name": "南瓜[py]"
+    },
+    {
+      "key": "py_duoduo",
+      "api": "https://clun.top/py/duoduo.py",
+      "type": 3,
+      "name": "多多影视[py]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1
+    },
+    {
+      "key": "py_guazi",
+      "api": "https://clun.top/py/guazi.py",
+      "type": 3,
+      "name": "瓜子影视[py]",
+      "ext": {},
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "繁花剧场",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/繁花剧场.py",
+      "type": 3,
+      "name": "🌸繁花剧场[py]"
+    },
+    {
+      "key": "wzxxcz_6fabb7d1442e",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/低端影视.py",
+      "type": 3,
+      "name": "低端影视[py]"
+    },
+    {
+      "key": "小蜜蜂影院",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/小蜜蜂影院.py",
+      "type": 3,
+      "name": "🐝小蜜蜂影院[py]"
+    },
+    {
+      "key": "西瓜短剧",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/西瓜短剧.py",
+      "type": 3,
+      "name": "🍉西瓜短剧[py]"
+    },
+    {
+      "key": "金牌蓝兔子",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/金牌蓝兔子.py",
+      "type": 3,
+      "name": "🐇金牌蓝兔子[py]"
     },
     {
       "key": "风月影院",
@@ -261,10 +169,145 @@
       "name": "🌙风月影院[py]"
     },
     {
-      "key": "飞快TV1",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/飞快TV.py",
+      "key": "wzxxcz_5273298b2e7a",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/电影人生.py",
       "type": 3,
-      "name": "🕊️飞快TV1[py]"
+      "name": "电影人生[py]"
+    },
+    {
+      "key": "py_dsystv",
+      "api": "https://clun.top/py/dsystv.py",
+      "type": 3,
+      "name": "袋鼠[py]",
+      "ext": {
+        "host": "https://dsystv.com"
+      },
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "py_bubuzhuiju",
+      "api": "https://clun.top/py/bubuzhuiju.py",
+      "type": 3,
+      "name": "布布追剧[py]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "布布追剧",
+      "api": "https://clun.top/py/bubuzhuiju.py",
+      "type": 3,
+      "name": "布布追剧[py]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1
+    },
+    {
+      "key": "py_kkys",
+      "api": "https://clun.top/py/kkys.py",
+      "type": 3,
+      "name": "可可追剧[py][py]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "联盟[skapp]",
+      "api": "https://raw.githubusercontent.com/hogo18/box/refs/heads/main/py/skapp.py",
+      "type": 3,
+      "name": "联盟影视(py)[py]",
+      "ext": {
+        "host": "https://kankelm.cn:2024/appdomain.txt",
+        "key": "ygcnbcvybqqckwqy",
+        "iv": "1583560747143708"
+      }
+    },
+    {
+      "key": "独播库1",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/js/VmOlRys8_vip.js",
+      "type": 3,
+      "name": "💡播库影视[js]"
+    },
+    {
+      "key": "GZ",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/瓜子APP.py",
+      "type": 3,
+      "name": "瓜子影视[py]"
+    },
+    {
+      "key": "qlys",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/麒麟影视.py",
+      "type": 3,
+      "name": "🐲麒麟影视2[py]"
+    },
+    {
+      "key": "OK看剧网",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/OK看剧网.py",
+      "type": 3,
+      "name": "🍊OK看剧网[py]"
+    },
+    {
+      "key": "极速追剧",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/极速追剧.py",
+      "type": 3,
+      "name": "🚤极速追剧[py]"
+    },
+    {
+      "key": "wzxxcz_90ef51f115d8",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/瓜子影视.py",
+      "type": 3,
+      "name": "瓜子影视[py]"
+    },
+    {
+      "key": "dnyy",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/多瑙影院.py",
+      "type": 3,
+      "name": "💡多瑙影院[py]"
+    },
+    {
+      "key": "麻花影视2",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/麻花影视.py",
+      "type": 3,
+      "name": "🌯麻花影视2[py]"
+    },
+    {
+      "key": "达达兔影院",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/达达兔影院.py",
+      "type": 3,
+      "name": "🐇达达兔影院[py]"
+    },
+    {
+      "key": "py_pynew073duoduoyingsh",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew073duoduoyingsh.py",
+      "type": 3,
+      "name": "多多影视[py]"
+    },
+    {
+      "key": "99影视TV",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/99影视TV.py",
+      "type": 3,
+      "name": "🥂99影视TV[py]"
+    },
+    {
+      "key": "DongP",
+      "api": "https://raw.githubusercontent.com/hogo18/box/refs/heads/main/py/懂片.py",
+      "type": 3,
+      "name": "懂片秒播(py)[py]",
+      "searchable": 1
+    },
+    {
+      "key": "wzxxcz_f56e0b17ca7a",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/短/西饭短剧.py",
+      "type": 3,
+      "name": "西饭短剧[py]"
+    },
+    {
+      "key": "apple",
+      "api": "https://clun.top/js/apple.js",
+      "type": 3,
+      "name": "苹果[js]"
     },
     {
       "key": "瓜子js",
@@ -273,6 +316,269 @@
       "name": "瓜子影视[py]",
       "filterable": 1,
       "changeable": 1
+    },
+    {
+      "key": "csp_AppRZ",
+      "api": "csp_AppRZ",
+      "jar": "https://raw.liucn.cc/box/libs/jar/Panda.jar",
+      "type": 3,
+      "name": " 🕵┃忍者┃影视[jar]",
+      "ext": "http://rzys.xyz/",
+      "playerType": 2
+    },
+    {
+      "key": "果果短剧1",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/果果短剧.py",
+      "type": 3,
+      "name": "🍎果果短剧1[py]"
+    },
+    {
+      "key": "wzxxcz_968608d1f29b",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/茶杯虎影视.py",
+      "type": 3,
+      "name": "茶杯虎影视[py]"
+    },
+    {
+      "key": "hmjc",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/河马剧场.py",
+      "type": 3,
+      "name": "🦛河马剧场[py]"
+    },
+    {
+      "key": "wzxxcz_73270bd898ec",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/html/爱电影.py",
+      "type": 3,
+      "name": "爱电影[py]"
+    },
+    {
+      "key": "金牌影院",
+      "api": "https://clun.top/js/金牌影视.js",
+      "type": 3,
+      "name": "金牌影院[js]"
+    },
+    {
+      "key": "wzxxcz_217794c4c451",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/金牌蓝兔子.py",
+      "type": 3,
+      "name": "金牌蓝兔子[py]"
+    },
+    {
+      "key": "5",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/小橙子影视.py",
+      "type": 3,
+      "name": "🍊小橙子影视[py]"
+    },
+    {
+      "key": "csp_YQKan",
+      "api": "csp_YQKan",
+      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
+      "type": 3,
+      "name": "🌎一起看[jar]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "csp_NanGua",
+      "api": "csp_NanGua",
+      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
+      "type": 3,
+      "name": "🎃南瓜[jar]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "changeable": 1
+    },
+    {
+      "key": "酷看",
+      "api": "csp_Kkys",
+      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
+      "type": 3,
+      "name": "💡酷看[jar]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "changeable": 1
+    },
+    {
+      "key": "csp_DiDuan",
+      "api": "csp_Ddrk",
+      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
+      "type": 3,
+      "name": "📺低端[jar]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 0
+    },
+    {
+      "key": "csp_Lib",
+      "api": "csp_Libvio",
+      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
+      "type": 3,
+      "name": "🔷LibVio[jar]",
+      "ext": "https://www.libvio.pw/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "csp_Kuaikan",
+      "api": "csp_Kuaikan",
+      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
+      "type": 3,
+      "name": "👀快看[jar]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "csp_Kunyu77",
+      "api": "csp_Kunyu77",
+      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
+      "type": 3,
+      "name": "👒酷云七七[jar]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "360",
+      "api": "csp_SP33",
+      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
+      "type": 3,
+      "name": "💘360[jar]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "changeable": 1
+    },
+    {
+      "key": "csp_Duanju",
+      "api": "csp_Duanju",
+      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
+      "type": 3,
+      "name": "🎭短剧[jar]",
+      "ext": "http://aiduanju.vip/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "changeable": 1
+    },
+    {
+      "key": "苹果APP",
+      "api": "https://raw.githubusercontent.com/hogo18/box/refs/heads/main/py/苹果.py",
+      "type": 3,
+      "name": "苹果[py]",
+      "searchable": 1
+    },
+    {
+      "key": "wzxxcz_9bc1c105471b",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/华视影院.py",
+      "type": 3,
+      "name": "华视影院[py]"
+    },
+    {
+      "key": "电影人生",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/电影人生.py",
+      "type": 3,
+      "name": "🍊电影人生[py]"
+    },
+    {
+      "key": "量子资源网",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/量子资源网.py",
+      "type": 3,
+      "name": "🍊量子资源网[py]"
+    },
+    {
+      "key": "wzxxcz_bbed5965d583",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/多多影视.py",
+      "type": 3,
+      "name": "多多影视[py]"
+    },
+    {
+      "key": "wzxxcz_88e47b655247",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/OK看剧网.py",
+      "type": 3,
+      "name": "OK看剧网[py]"
+    },
+    {
+      "key": "追剧猫",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/追剧猫.py",
+      "type": 3,
+      "name": "🐈追剧猫[py]"
+    },
+    {
+      "key": "P4_Kuaikan",
+      "api": "csp_Kuaikan",
+      "jar": "https://raw.liucn.cc/box/libs/jar/P4.jar",
+      "type": 3,
+      "name": "快看[jar]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "P4_哔嘀",
+      "api": "csp_Bdys",
+      "jar": "https://raw.liucn.cc/box/libs/jar/P4.jar",
+      "type": 3,
+      "name": "️️💦┃哔嘀┃影视[jar]",
+      "playerType": 1,
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "P4_皮皮虾",
+      "api": "csp_PipiXia",
+      "jar": "https://raw.liucn.cc/box/libs/jar/P4.jar",
+      "type": 3,
+      "name": "🦐┃皮皮┃影视[jar]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "wzxxcz_766ea3cba634",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/河马剧场.py",
+      "type": 3,
+      "name": "河马剧场[py]"
+    },
+    {
+      "key": "wzxxcz_8f85174e51cb",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/豆花电影网.py",
+      "type": 3,
+      "name": "豆花[py]"
+    },
+    {
+      "key": "豆花电影网",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/豆花电影网.py",
+      "type": 3,
+      "name": "🥛豆花电影网[py]"
+    },
+    {
+      "key": "八戒影视1",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/八戒影视.py",
+      "type": 3,
+      "name": "🐷八戒影视1[py]"
+    },
+    {
+      "key": "剧踪影院",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/剧踪影院.py",
+      "type": 3,
+      "name": "🍊剧踪影院[py]"
+    },
+    {
+      "key": "ddyy",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/低端影视.py",
+      "type": 3,
+      "name": "🥛低端影视[py]"
+    },
+    {
+      "key": "蝴蝶影院",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/蝴蝶影院.py",
+      "type": 3,
+      "name": "🦋蝴蝶影院[py]"
     },
     {
       "key": "csp_CandyMuj_hjtv",
@@ -369,368 +675,36 @@
       "searchable": 1
     },
     {
-      "key": "DongP",
-      "api": "https://raw.githubusercontent.com/hogo18/box/refs/heads/main/py/懂片.py",
-      "type": 3,
-      "name": "懂片秒播(py)[py]",
-      "searchable": 1
-    },
-    {
-      "key": "麻花影视2",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/麻花影视.py",
-      "type": 3,
-      "name": "🌯麻花影视2[py]"
-    },
-    {
-      "key": "dnyy",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/多瑙影院.py",
-      "type": 3,
-      "name": "💡多瑙影院[py]"
-    },
-    {
-      "key": "金牌蓝兔子",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/金牌蓝兔子.py",
-      "type": 3,
-      "name": "🐇金牌蓝兔子[py]"
-    },
-    {
-      "key": "电影人生",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/电影人生.py",
-      "type": 3,
-      "name": "🍊电影人生[py]"
-    },
-    {
-      "key": "联盟[skapp]",
-      "api": "https://raw.githubusercontent.com/hogo18/box/refs/heads/main/py/skapp.py",
-      "type": 3,
-      "name": "联盟影视(py)[py]",
-      "ext": {
-        "host": "https://kankelm.cn:2024/appdomain.txt",
-        "key": "ygcnbcvybqqckwqy",
-        "iv": "1583560747143708"
-      }
-    },
-    {
-      "key": "蝶卡影视",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/蝶卡影视.py",
-      "type": 3,
-      "name": "🦋蝶卡影视[py]"
-    },
-    {
-      "key": "果果短剧1",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/果果短剧.py",
-      "type": 3,
-      "name": "🍎果果短剧1[py]"
-    },
-    {
       "key": "星帆影视",
       "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/星帆影视.py",
       "type": 3,
       "name": "🌠星帆影视[py]"
     },
     {
-      "key": "西瓜短剧",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/西瓜短剧.py",
+      "key": "ZIP0影视",
+      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/ZIP0影视.py",
       "type": 3,
-      "name": "🍉西瓜短剧[py]"
+      "name": "🚬ZIP0影视[py]"
     },
     {
-      "key": "苹果APP",
-      "api": "https://raw.githubusercontent.com/hogo18/box/refs/heads/main/py/苹果.py",
+      "key": "可可影视",
+      "api": "https://gh-proxy.org/https://raw.githubusercontent.com/niubihu1/tvbox/main/py/%E5%8F%AF%E5%8F%AF%E5%BD%B1%E8%A7%86.py",
       "type": 3,
-      "name": "苹果[py]",
-      "searchable": 1
-    },
-    {
-      "key": "量子资源网",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/量子资源网.py",
-      "type": 3,
-      "name": "🍊量子资源网[py]"
-    },
-    {
-      "key": "繁花剧场",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/繁花剧场.py",
-      "type": 3,
-      "name": "🌸繁花剧场[py]"
-    },
-    {
-      "key": "wzxxcz_5273298b2e7a",
-      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/电影人生.py",
-      "type": 3,
-      "name": "电影人生[py]"
-    },
-    {
-      "key": "看剧AI",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/看剧AIxcz.py",
-      "type": 3,
-      "name": "🍊看剧影视[py]"
-    },
-    {
-      "key": "99影视TV",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/99影视TV.py",
-      "type": 3,
-      "name": "🥂99影视TV[py]"
-    },
-    {
-      "key": "wzxxcz_73270bd898ec",
-      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/html/爱电影.py",
-      "type": 3,
-      "name": "爱电影[py]"
-    },
-    {
-      "key": "wzxxcz_8f85174e51cb",
-      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/豆花电影网.py",
-      "type": 3,
-      "name": "豆花[py]"
-    },
-    {
-      "key": "小蜜蜂影院",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/小蜜蜂影院.py",
-      "type": 3,
-      "name": "🐝小蜜蜂影院[py]"
-    },
-    {
-      "key": "wzxxcz_3fffd6089bb4",
-      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/南瓜.py",
-      "type": 3,
-      "name": "南瓜[py]"
-    },
-    {
-      "key": "wzxxcz_50309bd7a97a",
-      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/美剧侠.py",
-      "type": 3,
-      "name": "美剧侠[py]"
-    },
-    {
-      "key": "ddyy",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/低端影视.py",
-      "type": 3,
-      "name": "🥛低端影视[py]"
-    },
-    {
-      "key": "py_文才",
-      "api": "https://clun.top/py/文才影视.py",
-      "type": 3,
-      "name": "文才[py]",
-      "ext": {
-        "site": "https://www.hkybqufgh.com,https://www.sizhengxt.com,https://0996zp.com,https://9zhoukj.com/,https://www.sizhengxt.com,https://www.tjrongze.com,https://www.jiabaide.cn,https://cqzuoer.com"
-      },
+      "name": "可可豆 | 影视[py]",
       "searchable": 1,
       "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "GZ",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/瓜子APP.py",
-      "type": 3,
-      "name": "瓜子影视[py]"
-    },
-    {
-      "key": "追剧猫",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/追剧猫.py",
-      "type": 3,
-      "name": "🐈追剧猫[py]"
-    },
-    {
-      "key": "极速追剧",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/极速追剧.py",
-      "type": 3,
-      "name": "🚤极速追剧[py]"
-    },
-    {
-      "key": "豆花电影网",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/豆花电影网.py",
-      "type": 3,
-      "name": "🥛豆花电影网[py]"
-    },
-    {
-      "key": "hmjc",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/河马剧场.py",
-      "type": 3,
-      "name": "🦛河马剧场[py]"
-    },
-    {
-      "key": "wzxxcz_131cdc217285",
-      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/多瑙影院.py",
-      "type": 3,
-      "name": "多瑙影视[py]"
-    },
-    {
-      "key": "wzxxcz_217794c4c451",
-      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/金牌蓝兔子.py",
-      "type": 3,
-      "name": "金牌蓝兔子[py]"
-    },
-    {
-      "key": "飞猫影视",
-      "api": "https://raw.githubusercontent.com/hogo18/box/refs/heads/main/py/Ncat.py",
-      "type": 3,
-      "name": "飞猫[py]",
-      "searchable": 1,
-      "quickSearch": 1
-    },
-    {
-      "key": "瓜子1影视",
-      "api": "csp_Gz360",
-      "jar": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/xcz.jar",
-      "type": 3,
-      "name": "🍉瓜子影视备[jar]"
-    },
-    {
-      "key": "一起影视1",
-      "api": "csp_AppYQK",
-      "jar": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/xcz.jar",
-      "type": 3,
-      "name": "💡一起影视1[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 0
-    },
-    {
-      "key": "星辰影视1",
-      "api": "csp_XingChen",
-      "jar": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/xcz.jar",
-      "type": 3,
-      "name": "🌠星辰影视1[jar]"
-    },
-    {
-      "key": "久久影视",
-      "api": "csp_AppYsV2",
-      "jar": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/xcz.jar",
-      "type": 3,
-      "name": "🥇久久影视[jar]",
-      "ext": "http://99cms.jj99.icu:8199/api.php/app/",
-      "playerType": 2
-    },
-    {
-      "key": "OK看剧网",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/OK看剧网.py",
-      "type": 3,
-      "name": "🍊OK看剧网[py]"
-    },
-    {
-      "key": "wzxxcz_f56e0b17ca7a",
-      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/短/西饭短剧.py",
-      "type": 3,
-      "name": "西饭短剧[py]"
-    },
-    {
-      "key": "五大平台",
-      "api": "csp_AppYsV2",
-      "jar": "https://raw.githubusercontent.com/hogo18/box/refs/heads/main/jar/spider.jar",
-      "type": 3,
-      "name": "五大平台[jar]",
-      "ext": "http://39.105.18.5:5565/api.php/app/",
-      "searchable": 1
-    },
-    {
-      "key": "紫金影视",
-      "api": "csp_AppYsV2",
-      "jar": "https://raw.githubusercontent.com/hogo18/box/refs/heads/main/jar/spider.jar",
-      "type": 3,
-      "name": "紫金[jar]",
-      "ext": "http://www.zjcvod.com/api.php/app/",
-      "searchable": 1
-    },
-    {
-      "key": "hstv",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/华数TV.py",
-      "type": 3,
-      "name": "💶华数影视[py]"
-    },
-    {
-      "key": "py_oule",
-      "api": "https://clun.top/py/oule.py",
-      "type": 3,
-      "name": "欧乐影院[py]",
-      "searchable": 1,
-      "quickSearch": 1,
+      "filterable": 1,
       "changeable": 1
     },
     {
-      "key": "apple",
-      "api": "https://clun.top/js/apple.js",
+      "key": "VIP兔",
+      "api": "https://gh-proxy.org/https://raw.githubusercontent.com/niubihu1/tvbox/main/py/VIP%E5%85%94.py",
       "type": 3,
-      "name": "苹果[js]"
-    },
-    {
-      "key": "八戒影视1",
-      "api": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/py/八戒影视.py",
-      "type": 3,
-      "name": "🐷八戒影视1[py]"
-    },
-    {
-      "key": "py_guazi",
-      "api": "https://clun.top/py/guazi.py",
-      "type": 3,
-      "name": "瓜子影视[py]",
-      "ext": {},
+      "name": "贵宾兔 | 影视[py]",
       "searchable": 1,
       "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "金牌影院",
-      "api": "https://clun.top/js/金牌影视.js",
-      "type": 3,
-      "name": "金牌影院[js]"
-    },
-    {
-      "key": "wzxxcz_9bc1c105471b",
-      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/华视影院.py",
-      "type": 3,
-      "name": "华视影院[py]"
-    },
-    {
-      "key": "py_dsystv",
-      "api": "https://clun.top/py/dsystv.py",
-      "type": 3,
-      "name": "袋鼠[py]",
-      "ext": {
-        "host": "https://dsystv.com"
-      },
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "wzxxcz_766ea3cba634",
-      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/河马剧场.py",
-      "type": 3,
-      "name": "河马剧场[py]"
-    },
-    {
-      "key": "py_kkys",
-      "api": "https://clun.top/py/kkys.py",
-      "type": 3,
-      "name": "可可追剧[py][py]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "py_uvodyingshi",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_uvodyingshi.py",
-      "type": 3,
-      "name": "UVOD影视[py]"
-    },
-    {
-      "key": "py_pynew086damahou",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew086damahou.py",
-      "type": 3,
-      "name": "大马猴[py]"
-    },
-    {
-      "key": "py_pynew039qilinyingshi",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew039qilinyingshi.py",
-      "type": 3,
-      "name": "麒麟[py]"
-    },
-    {
-      "key": "py_lanrendianying",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_lanrendianying.py",
-      "type": 3,
-      "name": "懒人电影[py]"
+      "filterable": 1,
+      "changeable": 1
     },
     {
       "key": "厂长",
@@ -840,10 +814,253 @@
       "changeable": 1
     },
     {
-      "key": "py_didayingshi",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_didayingshi.py",
+      "key": "荐片",
+      "api": "csp_JPJGuard",
+      "jar": "https://tvbox-public.gaoops.top/jar/spider.jar",
       "type": 3,
-      "name": "嘀嗒[py]"
+      "name": "🐭荐片┃P2P[jar]",
+      "playerType": 2,
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 0
+    },
+    {
+      "key": "萌米",
+      "api": "csp_AppTT",
+      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
+      "type": 3,
+      "name": "萌米[jar]",
+      "ext": "AO7TcBkd8Iifux0Y8Qze6tVlMg==",
+      "playerType": 1
+    },
+    {
+      "key": "欢视",
+      "api": "csp_AppTT",
+      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
+      "type": 3,
+      "name": "欢视[jar]",
+      "ext": "AO7TcBkd8IPB+BwH4Qma+opv",
+      "playerType": 2,
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1
+    },
+    {
+      "key": "南瓜",
+      "api": "csp_NanGua",
+      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
+      "type": 3,
+      "name": "🎃┃南瓜┃多线[jar]",
+      "playerType": 2,
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1
+    },
+    {
+      "key": "可可",
+      "api": "csp_Kekys",
+      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
+      "type": 3,
+      "name": "可可影视[jar]",
+      "playerType": 2,
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1
+    },
+    {
+      "key": "低端",
+      "api": "csp_Ddrk",
+      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
+      "type": 3,
+      "name": "低端[jar]",
+      "playerType": 2,
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1
+    },
+    {
+      "key": "csp_MeiJu69",
+      "api": "csp_AppYsV2",
+      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
+      "type": 3,
+      "name": "69美剧[jar]",
+      "ext": "https://www.69mj.com/xgapp.php/v2/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "鑫鑫影视",
+      "api": "csp_AppYsV2",
+      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
+      "type": 3,
+      "name": "🥇┃鑫鑫┃App[jar]",
+      "ext": "http://yingszj.xn--654a.cc/api.php/app/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "csp_beijihu",
+      "api": "csp_AppYsV2",
+      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
+      "type": 3,
+      "name": "🎪┃极狐┃App[jar]",
+      "ext": "https://www.kuin.one/api.php/app/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "益达影视",
+      "api": "csp_AppYsV2",
+      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
+      "type": 3,
+      "name": "🌝┃益达┃App[jar]",
+      "ext": "https://myd666.tv/lvdou_api.php/v1.vod",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "yaya",
+      "api": "csp_AppYsV2",
+      "jar": "https://raw.liucn.cc/box/fty.jar;md5;3d161697458ecbcd2651a749db761ba1",
+      "type": 3,
+      "name": "💮┃鸭鸭┃App[jar]",
+      "ext": "https://yayayaaapp.ynf.icu/api.php/app/",
+      "searchable": 1,
+      "quickSearch": 1
+    },
+    {
+      "key": "csp_Guazi",
+      "api": "csp_Guazi",
+      "jar": "https://bitbucket.org/guot55/ygbh/raw/main/pro/jar/vox.jar",
+      "type": 3,
+      "name": "瓜子影视[jar]",
+      "searchable": 1,
+      "changeable": 1
+    },
+    {
+      "key": "csp_DuanJu",
+      "api": "csp_DuanJu",
+      "jar": "https://bitbucket.org/guot55/ygbh/raw/main/pro/jar/vox.jar",
+      "type": 3,
+      "name": "😵短剧┃日更[jar]",
+      "searchable": 1,
+      "changeable": 1
+    },
+    {
+      "key": "布雷4KAPP",
+      "api": "csp_AppGet",
+      "jar": "https://bitbucket.org/guot55/ygbh/raw/main/pro/jar/vox.jar",
+      "type": 3,
+      "name": "🐼布雷｜APP[jar]",
+      "ext": {
+        "host": "https://ceshi307386.oss-cn-beijing.aliyuncs.com/blurl.txt",
+        "datakey": "5f2b7ed203a3a581",
+        "api": 2
+      },
+      "searchable": 1,
+      "changeable": 1
+    },
+    {
+      "key": "Max",
+      "api": "csp_AppYsV2",
+      "jar": "https://bitbucket.org/guot55/ygbh/raw/main/pro/jar/vox.jar",
+      "type": 3,
+      "name": "剧下饭[jar]",
+      "ext": {
+        "api": "http://yjyi.juyongjiu.com:80/icciu_api.php/v1.vod",
+        "datasignkey": "6QQNUsP3PkD2ajJCPCY8",
+        "apisignkey": "lvdoutv-1.0.0"
+      },
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 0
+    },
+    {
+      "key": "还行",
+      "api": "csp_AppYs",
+      "jar": "https://gh-proxy.com/https://raw.githubusercontent.com/leiyou-li/moyunvip/refs/heads/main/aster/lib/kjtw3.txt",
+      "type": 3,
+      "name": "无意影视[jar]",
+      "ext": "http://m51.gotto.top/api.php/v1.vod",
+      "searchable": 1,
+      "quickSearch": 1
+    },
+    {
+      "key": "五大平台",
+      "api": "csp_AppYsV2",
+      "jar": "https://raw.githubusercontent.com/hogo18/box/refs/heads/main/jar/spider.jar",
+      "type": 3,
+      "name": "五大平台[jar]",
+      "ext": "http://39.105.18.5:5565/api.php/app/",
+      "searchable": 1
+    },
+    {
+      "key": "紫金影视",
+      "api": "csp_AppYsV2",
+      "jar": "https://raw.githubusercontent.com/hogo18/box/refs/heads/main/jar/spider.jar",
+      "type": 3,
+      "name": "紫金[jar]",
+      "ext": "http://www.zjcvod.com/api.php/app/",
+      "searchable": 1
+    },
+    {
+      "key": "瓜子1影视",
+      "api": "csp_Gz360",
+      "jar": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/xcz.jar",
+      "type": 3,
+      "name": "🍉瓜子影视备[jar]"
+    },
+    {
+      "key": "一起影视1",
+      "api": "csp_AppYQK",
+      "jar": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/xcz.jar",
+      "type": 3,
+      "name": "💡一起影视1[jar]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 0
+    },
+    {
+      "key": "星辰影视1",
+      "api": "csp_XingChen",
+      "jar": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/xcz.jar",
+      "type": 3,
+      "name": "🌠星辰影视1[jar]"
+    },
+    {
+      "key": "久久影视",
+      "api": "csp_AppYsV2",
+      "jar": "https://raw.githubusercontent.com/wzxxcz/wzxxcz/refs/heads/maing/xcz.jar",
+      "type": 3,
+      "name": "🥇久久影视[jar]",
+      "ext": "http://99cms.jj99.icu:8199/api.php/app/",
+      "playerType": 2
+    },
+    {
+      "key": "csp_MeijuMi",
+      "api": "csp_MeijuMi",
+      "jar": "https://raw.liucn.cc/box/libs/jar/xyq.jar",
+      "type": 3,
+      "name": "美剧迷[jar]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "py_xiariyingyuan",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_xiariyingyuan.py",
+      "type": 3,
+      "name": "夏日[py]"
+    },
+    {
+      "key": "py_pynew057jinpaiapp",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew057jinpaiapp.py",
+      "type": 3,
+      "name": "金牌影院[py]"
     },
     {
       "key": "粤迷",
@@ -910,259 +1127,56 @@
       "changeable": 1
     },
     {
-      "key": "py_pynew1016080yingshi",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew1016080yingshi.py",
+      "key": "AppV7 | 咸鱼",
+      "api": "csp_WexAppV7Guard",
+      "jar": "http://oss4liview.moji.com/thd_file/2026/10/31/272e922132480799981a031067b6d722.jpg;md5;8605fb93b9d2ba66e702fdbfcc496159",
       "type": 3,
-      "name": "6080影视[py]"
-    },
-    {
-      "key": "py_pynew091chabeihu",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew091chabeihu.py",
-      "type": 3,
-      "name": "茶杯狐[py]"
-    },
-    {
-      "key": "py_pynew032shijueyingyu",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew032shijueyingyu.py",
-      "type": 3,
-      "name": "🎬影视｜py_new_032_视觉影院[py]"
-    },
-    {
-      "key": "py_6vdianying",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_6vdianying.py",
-      "type": 3,
-      "name": "6V新版[py]"
-    },
-    {
-      "key": "csp_YQKan",
-      "api": "csp_YQKan",
-      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
-      "type": 3,
-      "name": "🌎一起看[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "csp_NanGua",
-      "api": "csp_NanGua",
-      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
-      "type": 3,
-      "name": "🎃南瓜[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "changeable": 1
-    },
-    {
-      "key": "酷看",
-      "api": "csp_Kkys",
-      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
-      "type": 3,
-      "name": "💡酷看[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "changeable": 1
-    },
-    {
-      "key": "csp_DiDuan",
-      "api": "csp_Ddrk",
-      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
-      "type": 3,
-      "name": "📺低端[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 0
-    },
-    {
-      "key": "csp_Lib",
-      "api": "csp_Libvio",
-      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
-      "type": 3,
-      "name": "🔷LibVio[jar]",
-      "ext": "https://www.libvio.pw/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "csp_Kuaikan",
-      "api": "csp_Kuaikan",
-      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
-      "type": 3,
-      "name": "👀快看[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "csp_Kunyu77",
-      "api": "csp_Kunyu77",
-      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
-      "type": 3,
-      "name": "👒酷云七七[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "360",
-      "api": "csp_SP33",
-      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
-      "type": 3,
-      "name": "💘360[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "changeable": 1
-    },
-    {
-      "key": "csp_Duanju",
-      "api": "csp_Duanju",
-      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
-      "type": 3,
-      "name": "🎭短剧[jar]",
-      "ext": "http://aiduanju.vip/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "changeable": 1
-    },
-    {
-      "key": "csp_Guazi",
-      "api": "csp_Guazi",
-      "jar": "https://bitbucket.org/guot55/ygbh/raw/main/pro/jar/vox.jar",
-      "type": 3,
-      "name": "瓜子影视[jar]",
-      "searchable": 1,
-      "changeable": 1
-    },
-    {
-      "key": "csp_DuanJu",
-      "api": "csp_DuanJu",
-      "jar": "https://bitbucket.org/guot55/ygbh/raw/main/pro/jar/vox.jar",
-      "type": 3,
-      "name": "😵短剧┃日更[jar]",
-      "searchable": 1,
-      "changeable": 1
-    },
-    {
-      "key": "布雷4KAPP",
-      "api": "csp_AppGet",
-      "jar": "https://bitbucket.org/guot55/ygbh/raw/main/pro/jar/vox.jar",
-      "type": 3,
-      "name": "🐼布雷｜APP[jar]",
+      "name": "💥咸鱼┃秒播💥[jar]",
       "ext": {
-        "host": "https://ceshi307386.oss-cn-beijing.aliyuncs.com/blurl.txt",
-        "datakey": "5f2b7ed203a3a581",
-        "api": 2
+        "config": "AppV7Xy",
+        "proxyImg": false
       },
       "searchable": 1,
-      "changeable": 1
-    },
-    {
-      "key": "Max",
-      "api": "csp_AppYsV2",
-      "jar": "https://bitbucket.org/guot55/ygbh/raw/main/pro/jar/vox.jar",
-      "type": 3,
-      "name": "剧下饭[jar]",
-      "ext": {
-        "api": "http://yjyi.juyongjiu.com:80/icciu_api.php/v1.vod",
-        "datasignkey": "6QQNUsP3PkD2ajJCPCY8",
-        "apisignkey": "lvdoutv-1.0.0"
-      },
-      "searchable": 1,
-      "quickSearch": 1,
       "changeable": 0
     },
     {
-      "key": "py_pynew007zhuijudaren",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew007zhuijudaren.py",
+      "key": "AppV7 | 小柠檬",
+      "api": "csp_WexAppV7Guard",
+      "jar": "http://oss4liview.moji.com/thd_file/2026/10/31/272e922132480799981a031067b6d722.jpg;md5;8605fb93b9d2ba66e702fdbfcc496159",
       "type": 3,
-      "name": "🎬影视｜py_new_007_追剧达人[py]"
-    },
-    {
-      "key": "py_pynew079diekayingshi",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew079diekayingshi.py",
-      "type": 3,
-      "name": "蝶卡[py]"
-    },
-    {
-      "key": "py_pynew083diduanyingsh",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew083diduanyingsh.py",
-      "type": 3,
-      "name": "🎬影视｜py_new_083_低端影视[py]"
-    },
-    {
-      "key": "py_pynew074duanjudaquan",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew074duanjudaquan.py",
-      "type": 3,
-      "name": "📱短剧｜py_new_074_短剧大全[py]"
-    },
-    {
-      "key": "py_vsyingyuan",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_vsyingyuan.py",
-      "type": 3,
-      "name": "🎬影视｜VS影院[py]"
-    },
-    {
-      "key": "py_guoguoduanju",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_guoguoduanju.py",
-      "type": 3,
-      "name": "📱短剧｜果果短剧[py]"
-    },
-    {
-      "key": "py_bajieyingshi",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_bajieyingshi.py",
-      "type": 3,
-      "name": "🎬影视｜八戒影视[py]"
-    },
-    {
-      "key": "py_senlinyingshi",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_senlinyingshi.py",
-      "type": 3,
-      "name": "森林影视[py]"
-    },
-    {
-      "key": "py_pynew064guaziapp",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew064guaziapp.py",
-      "type": 3,
-      "name": "瓜子影视[py]"
-    },
-    {
-      "key": "还行",
-      "api": "csp_AppYs",
-      "jar": "https://gh-proxy.com/https://raw.githubusercontent.com/leiyou-li/moyunvip/refs/heads/main/aster/lib/kjtw3.txt",
-      "type": 3,
-      "name": "无意影视[jar]",
-      "ext": "http://m51.gotto.top/api.php/v1.vod",
+      "name": "💥柠檬┃秒播💥[jar]",
+      "ext": {
+        "config": "AppV7Xnm",
+        "proxyImg": false
+      },
       "searchable": 1,
-      "quickSearch": 1
+      "changeable": 0
     },
     {
-      "key": "py_pynew057jinpaiapp",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew057jinpaiapp.py",
+      "key": "AppV7 | 零零七影视",
+      "api": "csp_WexAppV7Guard",
+      "jar": "http://oss4liview.moji.com/thd_file/2026/10/31/272e922132480799981a031067b6d722.jpg;md5;8605fb93b9d2ba66e702fdbfcc496159",
       "type": 3,
-      "name": "金牌影院[py]"
+      "name": "💥零七┃秒播💥[jar]",
+      "ext": {
+        "config": "AppV7Llq",
+        "proxyImg": false
+      },
+      "searchable": 1,
+      "changeable": 0
     },
     {
-      "key": "py_pynew071fandaziyings",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew071fandaziyings.py",
+      "key": "AppV7 | 小柿子",
+      "api": "csp_WexAppV7Guard",
+      "jar": "http://oss4liview.moji.com/thd_file/2026/10/31/272e922132480799981a031067b6d722.jpg;md5;8605fb93b9d2ba66e702fdbfcc496159",
       "type": 3,
-      "name": "饭搭子[py]"
-    },
-    {
-      "key": "py_xiariyingyuan",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_xiariyingyuan.py",
-      "type": 3,
-      "name": "夏日[py]"
-    },
-    {
-      "key": "py_duonaoyingyuan",
-      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_duonaoyingyuan.py",
-      "type": 3,
-      "name": "多瑙影视[py]"
+      "name": "💥柿子┃秒播💥[jar]",
+      "ext": {
+        "config": "AppV7Xsz",
+        "proxyImg": false
+      },
+      "searchable": 1,
+      "changeable": 0
     },
     {
       "key": "py_dubokuyingshi",
@@ -1171,30 +1185,119 @@
       "name": "独播库[py]"
     },
     {
+      "key": "py_pynew071fandaziyings",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew071fandaziyings.py",
+      "type": 3,
+      "name": "饭搭子[py]"
+    },
+    {
+      "key": "py_bajieyingshi",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_bajieyingshi.py",
+      "type": 3,
+      "name": "🎬影视｜八戒影视[py]"
+    },
+    {
       "key": "py_chujianyingshi",
       "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_chujianyingshi.py",
       "type": 3,
       "name": "初见[py]"
     },
     {
-      "key": "VIP兔",
-      "api": "https://gh-proxy.org/https://raw.githubusercontent.com/niubihu1/tvbox/main/py/VIP%E5%85%94.py",
+      "key": "py_senlinyingshi",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_senlinyingshi.py",
       "type": 3,
-      "name": "贵宾兔 | 影视[py]",
+      "name": "森林影视[py]"
+    },
+    {
+      "key": "py_pipiyingshi",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pipiyingshi.py",
+      "type": 3,
+      "name": "皮皮[py]"
+    },
+    {
+      "key": "py_pynew007zhuijudaren",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew007zhuijudaren.py",
+      "type": 3,
+      "name": "🎬影视｜py_new_007_追剧达人[py]"
+    },
+    {
+      "key": "py_pynew074duanjudaquan",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew074duanjudaquan.py",
+      "type": 3,
+      "name": "📱短剧｜py_new_074_短剧大全[py]"
+    },
+    {
+      "key": "py_lanrendianying",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_lanrendianying.py",
+      "type": 3,
+      "name": "懒人电影[py]"
+    },
+    {
+      "key": "橘皮",
+      "api": "csp_Jpys",
+      "jar": "https://ncstatic.clewm.net/rsrc/2025/0725/20/318ccef14687421637f5aa0ba1021e33.png;md5;939FFBC2941A28CA533F2653FA4B449E",
+      "type": 3,
+      "name": "🍊┃橘皮┃秒播[jar]",
+      "ext": "7lj763gg402i7942463j9j9jh84l8798l8gli652828g332i",
+      "playerType": 1
+    },
+    {
+      "key": "py_pynew064guaziapp",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew064guaziapp.py",
+      "type": 3,
+      "name": "瓜子影视[py]"
+    },
+    {
+      "key": "py_pynew083diduanyingsh",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew083diduanyingsh.py",
+      "type": 3,
+      "name": "🎬影视｜py_new_083_低端影视[py]"
+    },
+    {
+      "key": "py_pynew039qilinyingshi",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew039qilinyingshi.py",
+      "type": 3,
+      "name": "麒麟[py]"
+    },
+    {
+      "key": "py_6vdianying",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_6vdianying.py",
+      "type": 3,
+      "name": "6V新版[py]"
+    },
+    {
+      "key": "py_didayingshi",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_didayingshi.py",
+      "type": 3,
+      "name": "嘀嗒[py]"
+    },
+    {
+      "key": "csp_77",
+      "api": "csp_Kunyu77",
+      "jar": "https://jihulab.com/jyqhkd/kd/-/raw/main/fan.txt;md5;5543dae038ce2248e7759e9cbca295b9",
+      "type": 3,
+      "name": "七七[jar]",
       "searchable": 1,
       "quickSearch": 1,
-      "filterable": 1,
       "changeable": 1
     },
     {
-      "key": "可可影视",
-      "api": "https://gh-proxy.org/https://raw.githubusercontent.com/niubihu1/tvbox/main/py/%E5%8F%AF%E5%8F%AF%E5%BD%B1%E8%A7%86.py",
+      "key": "py_pynew1016080yingshi",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew1016080yingshi.py",
       "type": 3,
-      "name": "可可豆 | 影视[py]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "changeable": 1
+      "name": "6080影视[py]"
+    },
+    {
+      "key": "py_pynew032shijueyingyu",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew032shijueyingyu.py",
+      "type": 3,
+      "name": "🎬影视｜py_new_032_视觉影院[py]"
+    },
+    {
+      "key": "py_duonaoyingyuan",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_duonaoyingyuan.py",
+      "type": 3,
+      "name": "多瑙影视[py]"
     },
     {
       "key": "csp_XY",
@@ -1399,67 +1502,21 @@
       "changeable": 1
     },
     {
-      "key": "csp_Jianpian",
-      "api": "csp_Jianpian",
+      "key": "py_vsyingyuan",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_vsyingyuan.py",
+      "type": 3,
+      "name": "🎬影视｜VS影院[py]"
+    },
+    {
+      "key": "csp_Czsapp",
+      "api": "csp_Czsapp",
       "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
       "type": 3,
-      "name": "🧲荐片[jar]",
-      "ext": "http://api2.rinhome.com",
+      "name": "🏭厂长[jar]",
+      "ext": "https://www.czzy55.com/",
       "searchable": 1,
       "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "AppV7 | 咸鱼",
-      "api": "csp_WexAppV7Guard",
-      "jar": "http://oss4liview.moji.com/thd_file/2026/10/31/272e922132480799981a031067b6d722.jpg;md5;8605fb93b9d2ba66e702fdbfcc496159",
-      "type": 3,
-      "name": "💥咸鱼┃秒播💥[jar]",
-      "ext": {
-        "config": "AppV7Xy",
-        "proxyImg": false
-      },
-      "searchable": 1,
-      "changeable": 0
-    },
-    {
-      "key": "AppV7 | 小柠檬",
-      "api": "csp_WexAppV7Guard",
-      "jar": "http://oss4liview.moji.com/thd_file/2026/10/31/272e922132480799981a031067b6d722.jpg;md5;8605fb93b9d2ba66e702fdbfcc496159",
-      "type": 3,
-      "name": "💥柠檬┃秒播💥[jar]",
-      "ext": {
-        "config": "AppV7Xnm",
-        "proxyImg": false
-      },
-      "searchable": 1,
-      "changeable": 0
-    },
-    {
-      "key": "AppV7 | 零零七影视",
-      "api": "csp_WexAppV7Guard",
-      "jar": "http://oss4liview.moji.com/thd_file/2026/10/31/272e922132480799981a031067b6d722.jpg;md5;8605fb93b9d2ba66e702fdbfcc496159",
-      "type": 3,
-      "name": "💥零七┃秒播💥[jar]",
-      "ext": {
-        "config": "AppV7Llq",
-        "proxyImg": false
-      },
-      "searchable": 1,
-      "changeable": 0
-    },
-    {
-      "key": "AppV7 | 小柿子",
-      "api": "csp_WexAppV7Guard",
-      "jar": "http://oss4liview.moji.com/thd_file/2026/10/31/272e922132480799981a031067b6d722.jpg;md5;8605fb93b9d2ba66e702fdbfcc496159",
-      "type": 3,
-      "name": "💥柿子┃秒播💥[jar]",
-      "ext": {
-        "config": "AppV7Xsz",
-        "proxyImg": false
-      },
-      "searchable": 1,
-      "changeable": 0
+      "filterable": 0
     },
     {
       "key": "xgapp",
@@ -1484,255 +1541,6 @@
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1
-    },
-    {
-      "key": "csp_77",
-      "api": "csp_Kunyu77",
-      "jar": "https://jihulab.com/jyqhkd/kd/-/raw/main/fan.txt;md5;5543dae038ce2248e7759e9cbca295b9",
-      "type": 3,
-      "name": "七七[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "橘皮",
-      "api": "csp_Jpys",
-      "jar": "https://ncstatic.clewm.net/rsrc/2025/0725/20/318ccef14687421637f5aa0ba1021e33.png;md5;939FFBC2941A28CA533F2653FA4B449E",
-      "type": 3,
-      "name": "🍊┃橘皮┃秒播[jar]",
-      "ext": "7lj763gg402i7942463j9j9jh84l8798l8gli652828g332i",
-      "playerType": 1
-    },
-    {
-      "key": "马猴影视",
-      "api": "csp_App3Q",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "马猴 • APP[jar]",
-      "ext": {
-        "host": "https://skykb.com",
-        "finger": "https://9877.kstore.space/SF-A962FEC75DA28D7514F2A16580334272A78AC0A8429F10C94F47C1BAFC876E3F",
-        "updateId": "https://9877.kstore.space/43c1ef69-3748-aaeb-317f-c621c77653ee",
-        "deviceBrand": "https://9877.kstore.space/vivo",
-        "deviceModel": "https://9877.kstore.space/V2309A",
-        "pkg": "https://9877.kstore.space/com.damahou.tv",
-        "sk": "https://9877.kstore.space/SK-woniu-thanks",
-        "ver": "1"
-      }
-    },
-    {
-      "key": "蓝鸟",
-      "api": "csp_AppQi",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "蓝鸟 • APP[jar]",
-      "ext": {
-        "site": "https://lanyingjisu.oss-cn-wuhan-lr.aliyuncs.com/lyjszx.txt",
-        "dataKey": "https://9877.kstore.space/oW5UxZ5kWVr1DI69",
-        "dataIv": "https://9877.kstore.space/oW5UxZ5kWVr1DI69",
-        "init": "https://9877.kstore.space/initV122",
-        "ua": "https://9877.kstore.space/okhttp/3.10.0"
-      },
-      "searchable": 1,
-      "changeable": 1
-    },
-    {
-      "key": "王子",
-      "api": "csp_AppGet",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "王子 • APP[jar]",
-      "ext": {
-        "url": "https://app.95112475.xyz",
-        "dataKey": "https://9877.kstore.space/5a9w6x58dsq6z3a6",
-        "dataIv": "https://9877.kstore.space/5a9w6x58dsq6z3a6"
-      },
-      "searchable": 1,
-      "changeable": 1
-    },
-    {
-      "key": "哔哩视频",
-      "api": "csp_BiliYS",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "哔哩 • 视频[jar]",
-      "ext": {
-        "cookie": "http://127.0.0.1:9978/file/TVBox/bili_cookie.txt"
-      },
-      "searchable": 1,
-      "quickSearch": 0,
-      "filterable": 0,
-      "changeable": 0
-    },
-    {
-      "key": "三六零",
-      "api": "csp_SP360",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "三六零 • 视频[jar]"
-    },
-    {
-      "key": "七猫短剧",
-      "api": "csp_ShortQimao",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "七猫 • 短剧[jar]"
-    },
-    {
-      "key": "河马短剧",
-      "api": "csp_ShortHema",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "河马 • 短剧[jar]"
-    },
-    {
-      "key": "围观短剧",
-      "api": "csp_ShortWeiguan",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "围观 • 短剧[jar]"
-    },
-    {
-      "key": "好看短剧",
-      "api": "csp_ShortHaokan",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "好看 • 短剧[jar]"
-    },
-    {
-      "key": "星芽短剧",
-      "api": "csp_ShortXingya",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "星芽 • 短剧[jar]"
-    },
-    {
-      "key": "看剧",
-      "api": "csp_KanJuAI",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "看剧 • 影视[jar]"
-    },
-    {
-      "key": "懂片",
-      "api": "csp_DongPian",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "懂片帝[jar]"
-    },
-    {
-      "key": "星辰影视",
-      "api": "csp_XingChen",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "星辰影视[jar]"
-    },
-    {
-      "key": "独播影视",
-      "api": "csp_Duboku",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "独播 • 影视[jar]"
-    },
-    {
-      "key": "瓜子影视",
-      "api": "csp_Gz360",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "瓜子 • 影视[jar]"
-    },
-    {
-      "key": "骚火影视",
-      "api": "csp_SaoHuo",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "骚火 • 影视[jar]",
-      "ext": "https://shdy5.us"
-    },
-    {
-      "key": "爱看机器人",
-      "api": "csp_Ikanbot",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "爱看 • 影视[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
-    },
-    {
-      "key": "1905",
-      "api": "csp_Web1905",
-      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
-      "type": 3,
-      "name": "1905 • 影视[jar]",
-      "searchable": 1,
-      "quickSearch": 0,
-      "filterable": 0
-    },
-    {
-      "key": "八戒影视",
-      "api": "csp_AppBJ",
-      "jar": "https://s1.tuoguanyun.cn/autoupload/f/eix3x/20261127/yKY7/0X0/easy11.27.png;md5;d8536f0ad33403ad802af61207a6fa22",
-      "type": 3,
-      "name": "天蓬 | 影视[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "山楂",
-      "api": "csp_AppSHANZ",
-      "jar": "https://s1.tuoguanyun.cn/autoupload/f/eix3x/20261127/yKY7/0X0/easy11.27.png;md5;d8536f0ad33403ad802af61207a6fa22",
-      "type": 3,
-      "name": "山楂[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "changeable": 1
-    },
-    {
-      "key": "八戒",
-      "api": "csp_AppBJ",
-      "jar": "https://s1.tuoguanyun.cn/autoupload/f/eix3x/20261127/yKY7/0X0/easy11.27.png;md5;d8536f0ad33403ad802af61207a6fa22",
-      "type": 3,
-      "name": "八戒 • 秒播[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "changeable": 1
-    },
-    {
-      "key": "飞娱影视",
-      "api": "csp_Feiyu",
-      "jar": "https://s1.tuoguanyun.cn/autoupload/f/eix3x/20261127/yKY7/0X0/easy11.27.png;md5;d8536f0ad33403ad802af61207a6fa22",
-      "type": 3,
-      "name": "飞娱 | 影视[jar]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "汽车之家",
-      "api": "csp_AppCarHome",
-      "jar": "https://s1.tuoguanyun.cn/autoupload/f/eix3x/20261127/yKY7/0X0/easy11.27.png;md5;d8536f0ad33403ad802af61207a6fa22",
-      "type": 3,
-      "name": "车之家 | 视频[jar]",
-      "searchable": 1,
-      "quickSearch": 0,
-      "filterable": 1,
-      "changeable": 0
-    },
-    {
-      "key": "csp_Czsapp",
-      "api": "csp_Czsapp",
-      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
-      "type": 3,
-      "name": "🏭厂长[jar]",
-      "ext": "https://www.czzy55.com/",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 0
     },
     {
       "key": "WexHanXiaoQuan",
@@ -1959,6 +1767,172 @@
       "filterable": 1
     },
     {
+      "key": "马猴影视",
+      "api": "csp_App3Q",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "马猴 • APP[jar]",
+      "ext": {
+        "host": "https://skykb.com",
+        "finger": "https://9877.kstore.space/SF-A962FEC75DA28D7514F2A16580334272A78AC0A8429F10C94F47C1BAFC876E3F",
+        "updateId": "https://9877.kstore.space/43c1ef69-3748-aaeb-317f-c621c77653ee",
+        "deviceBrand": "https://9877.kstore.space/vivo",
+        "deviceModel": "https://9877.kstore.space/V2309A",
+        "pkg": "https://9877.kstore.space/com.damahou.tv",
+        "sk": "https://9877.kstore.space/SK-woniu-thanks",
+        "ver": "1"
+      }
+    },
+    {
+      "key": "蓝鸟",
+      "api": "csp_AppQi",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "蓝鸟 • APP[jar]",
+      "ext": {
+        "site": "https://lanyingjisu.oss-cn-wuhan-lr.aliyuncs.com/lyjszx.txt",
+        "dataKey": "https://9877.kstore.space/oW5UxZ5kWVr1DI69",
+        "dataIv": "https://9877.kstore.space/oW5UxZ5kWVr1DI69",
+        "init": "https://9877.kstore.space/initV122",
+        "ua": "https://9877.kstore.space/okhttp/3.10.0"
+      },
+      "searchable": 1,
+      "changeable": 1
+    },
+    {
+      "key": "王子",
+      "api": "csp_AppGet",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "王子 • APP[jar]",
+      "ext": {
+        "url": "https://app.95112475.xyz",
+        "dataKey": "https://9877.kstore.space/5a9w6x58dsq6z3a6",
+        "dataIv": "https://9877.kstore.space/5a9w6x58dsq6z3a6"
+      },
+      "searchable": 1,
+      "changeable": 1
+    },
+    {
+      "key": "哔哩视频",
+      "api": "csp_BiliYS",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "哔哩 • 视频[jar]",
+      "ext": {
+        "cookie": "http://127.0.0.1:9978/file/TVBox/bili_cookie.txt"
+      },
+      "searchable": 1,
+      "quickSearch": 0,
+      "filterable": 0,
+      "changeable": 0
+    },
+    {
+      "key": "三六零",
+      "api": "csp_SP360",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "三六零 • 视频[jar]"
+    },
+    {
+      "key": "七猫短剧",
+      "api": "csp_ShortQimao",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "七猫 • 短剧[jar]"
+    },
+    {
+      "key": "河马短剧",
+      "api": "csp_ShortHema",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "河马 • 短剧[jar]"
+    },
+    {
+      "key": "围观短剧",
+      "api": "csp_ShortWeiguan",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "围观 • 短剧[jar]"
+    },
+    {
+      "key": "好看短剧",
+      "api": "csp_ShortHaokan",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "好看 • 短剧[jar]"
+    },
+    {
+      "key": "星芽短剧",
+      "api": "csp_ShortXingya",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "星芽 • 短剧[jar]"
+    },
+    {
+      "key": "看剧",
+      "api": "csp_KanJuAI",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "看剧 • 影视[jar]"
+    },
+    {
+      "key": "懂片",
+      "api": "csp_DongPian",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "懂片帝[jar]"
+    },
+    {
+      "key": "星辰影视",
+      "api": "csp_XingChen",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "星辰影视[jar]"
+    },
+    {
+      "key": "独播影视",
+      "api": "csp_Duboku",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "独播 • 影视[jar]"
+    },
+    {
+      "key": "瓜子影视",
+      "api": "csp_Gz360",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "瓜子 • 影视[jar]"
+    },
+    {
+      "key": "骚火影视",
+      "api": "csp_SaoHuo",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "骚火 • 影视[jar]",
+      "ext": "https://shdy5.us"
+    },
+    {
+      "key": "爱看机器人",
+      "api": "csp_Ikanbot",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "爱看 • 影视[jar]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "1905",
+      "api": "csp_Web1905",
+      "jar": "https://aly2.tuchuangyun.top/autoupload/g1b6f/20261127/Xlxb/0X0/11271453.png;md5;62c4d3d61fb1b3c5d3ce8fad3a6d966c",
+      "type": 3,
+      "name": "1905 • 影视[jar]",
+      "searchable": 1,
+      "quickSearch": 0,
+      "filterable": 0
+    },
+    {
       "key": "csp_SixV",
       "api": "csp_SixV",
       "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
@@ -1986,31 +1960,21 @@
       "ext": "https://vip.wwgz.cn:5200"
     },
     {
-      "key": "Y360",
-      "api": "csp_Y360Amns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
+      "key": "py_uvodyingshi",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_uvodyingshi.py",
       "type": 3,
-      "name": "更新日期:【侏罗纪】[jar]",
-      "ext": "https://9763.kstore.vip/Y360",
-      "searchable": 0,
-      "quickSearch": 0,
-      "changeable": 1
+      "name": "UVOD影视[py]"
     },
     {
-      "key": "Hgdh",
-      "api": "csp_HgdhAmns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
+      "key": "py_pynew091chabeihu",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew091chabeihu.py",
       "type": 3,
-      "name": "🔥┃短剧┃推荐[jar]",
-      "ext": "https://9763.kstore.vip/Hgdh",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 0
+      "name": "茶杯狐[py]"
     },
     {
       "key": "Hxq",
       "api": "csp_HxqAmns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
+      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/afff07ba-f997-427e-a4af-f4ccad891f78.png;md5;ae34b27a6f05ce1dbc413f1615ab1960",
       "type": 3,
       "name": "🚀┃韩剧┃秒播[jar]",
       "searchable": 1,
@@ -2020,7 +1984,7 @@
     {
       "key": "JinPai",
       "api": "csp_JinPaiAmns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
+      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/afff07ba-f997-427e-a4af-f4ccad891f78.png;md5;ae34b27a6f05ce1dbc413f1615ab1960",
       "type": 3,
       "name": "🚀┃金牌┃秒播[jar]",
       "searchable": 1,
@@ -2028,141 +1992,9 @@
       "changeable": 1
     },
     {
-      "key": "NewGrV2",
-      "api": "csp_NewGrV2Amns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
-      "type": 3,
-      "name": "🚀┃秋天┃秒播[jar]",
-      "ext": "https://9763.kstore.vip/NewGrV2",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "AppV7Dsx",
-      "api": "csp_AppV7Amns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
-      "type": 3,
-      "name": "📦┃师兄┃APP[jar]",
-      "ext": "https://9763.kstore.vip/AppV7Dsx",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "AppV7Fz",
-      "api": "csp_AppV7Amns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
-      "type": 3,
-      "name": "📦┃浮舟┃APP[jar]",
-      "ext": "https://9763.kstore.vip/AppV7Fz",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "AppV7Xy",
-      "api": "csp_AppV7Amns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
-      "type": 3,
-      "name": "📦┃星野┃APP[jar]",
-      "ext": "https://9763.kstore.vip/AppV7Xy",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "AppV7Zjdr",
-      "api": "csp_AppV7Amns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
-      "type": 3,
-      "name": "📦┃织锦┃APP[jar]",
-      "ext": "https://9763.kstore.vip/AppV7Zjdr",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "AppV7Xyz",
-      "api": "csp_AppV7Amns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
-      "type": 3,
-      "name": "📦┃玄珠┃APP[jar]",
-      "ext": "https://9763.kstore.vip/AppV7Xyz",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "AppV7Xnm",
-      "api": "csp_AppV7Amns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
-      "type": 3,
-      "name": "📦┃衔梦┃APP[jar]",
-      "ext": "https://9763.kstore.vip/AppV7Xnm",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "AppV7Mtq",
-      "api": "csp_AppV7Amns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
-      "type": 3,
-      "name": "📦┃鸣泉┃APP[jar]",
-      "ext": "https://9763.kstore.vip/AppV7Mtq",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "AppV7Llq",
-      "api": "csp_AppV7Amns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
-      "type": 3,
-      "name": "📦┃琳琅┃APP[jar]",
-      "ext": "https://9763.kstore.vip/AppV7Llq",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "AppV7Xsz",
-      "api": "csp_AppV7Amns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
-      "type": 3,
-      "name": "📦┃衔石┃APP[jar]",
-      "ext": "https://9763.kstore.vip/AppV7Xsz",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "AppV7Xhr",
-      "api": "csp_AppV7Amns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
-      "type": 3,
-      "name": "📦┃星海┃APP[jar]",
-      "ext": "https://9763.kstore.vip/AppV7Xhr",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "Czzy",
-      "api": "csp_CzzyAmns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
-      "type": 3,
-      "name": "🛸┃厂长┃蓝光[jar]",
-      "ext": "https://9763.kstore.vip/Czzy",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
       "key": "HHkk",
       "api": "csp_HHkkAmns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
+      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/afff07ba-f997-427e-a4af-f4ccad891f78.png;md5;ae34b27a6f05ce1dbc413f1615ab1960",
       "type": 3,
       "name": "📽️┃豪堪┃短剧[jar]",
       "searchable": 0,
@@ -2172,7 +2004,7 @@
     {
       "key": "Hema",
       "api": "csp_HemaAmns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
+      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/afff07ba-f997-427e-a4af-f4ccad891f78.png;md5;ae34b27a6f05ce1dbc413f1615ab1960",
       "type": 3,
       "name": "📽️┃盒马┃短剧[jar]",
       "searchable": 1,
@@ -2180,58 +2012,25 @@
       "changeable": 1
     },
     {
-      "key": "Juzhi",
-      "api": "csp_JuzhiAmns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
-      "type": 3,
-      "name": "🔆┃橘汁┃快速[jar]",
-      "ext": "https://9763.kstore.vip/Juzhi",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "Rbys",
-      "api": "csp_RbysAmns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
-      "type": 3,
-      "name": "🔆┃热播┃快速[jar]",
-      "ext": "https://9763.kstore.vip/Rbys",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "Dubk",
-      "api": "csp_DubkAmns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
-      "type": 3,
-      "name": "🔆┃杜北┃快速[jar]",
-      "ext": "https://9763.kstore.vip/Dubk",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
-      "key": "JPian",
-      "api": "csp_JPianAmns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
-      "type": 3,
-      "name": "🔆┃荐片┃快速[jar]",
-      "ext": "https://9763.kstore.vip/JPian",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1
-    },
-    {
       "key": "AiGua",
       "api": "csp_AiGuaAmns",
-      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/8273a7a3-e148-4d4c-ac7a-e3dbd5f020f9.png;md5;f33fe0621341289e1491f2ae55b4423b",
+      "jar": "https://nos.netease.com/vcloud-statistic/nrtc/afff07ba-f997-427e-a4af-f4ccad891f78.png;md5;ae34b27a6f05ce1dbc413f1615ab1960",
       "type": 3,
       "name": "🌍┃爱瓜┃墙外[jar]",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1
+    },
+    {
+      "key": "csp_Jianpian",
+      "api": "csp_Jianpian",
+      "jar": "http://xhztv.top/xhz/Yoursmile.jar;md5;69DADB9A99A618EA9E2F4E2B92968E41",
+      "type": 3,
+      "name": "🧲荐片[jar]",
+      "ext": "http://api2.rinhome.com",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
     },
     {
       "key": "金牌影视",
@@ -2242,17 +2041,23 @@
       "ext": "https://www.sunnafh.com,https://m.sizhengxt.com,https://m.jiabaide.cn"
     },
     {
-      "key": "csp_Jpys",
-      "api": "csp_Jpys",
-      "jar": "https://ghfast.top/https://raw.githubusercontent.com/modis645/tvbox-scr/main/t01/spiders/j6cf1076eaf64.jar",
+      "key": "HonHon",
+      "api": "csp_HonHon",
+      "jar": "https://qiniu.gongxueyun.com/upload/4919333/2026-11-29/report/905948676_2_1795953602223.jar;md5;2060e2de432396fb0244d0f0f4f56702",
       "type": 3,
-      "name": "🥇️┃金牌┃影视[jar]",
-      "ext": "https://y2s52n7.com"
+      "name": "🍅┆红红┆短剧[jar]",
+      "ext": {
+        "host": "https://honhon.wya6.com",
+        "quality": "http:///1080p"
+      },
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
     },
     {
       "key": "Wwys",
       "api": "csp_Wwys",
-      "jar": "https://qiniu.gongxueyun.com/upload/2371282/2026-11-12/noknow/759250805_1_1794505074145.jar;md5;53b51f8c239b727ce4cd18dc2c3b7a99",
+      "jar": "https://qiniu.gongxueyun.com/upload/4919333/2026-11-29/report/905948676_2_1795953602223.jar;md5;2060e2de432396fb0244d0f0f4f56702",
       "type": 3,
       "name": "糯米[jar]",
       "ext": "https://vip.wwgz.cn:5200",
@@ -2263,24 +2068,16 @@
     {
       "key": "wencai",
       "api": "csp_WenCai",
-      "jar": "https://qiniu.gongxueyun.com/upload/2371282/2026-11-12/noknow/759250805_1_1794505074145.jar;md5;53b51f8c239b727ce4cd18dc2c3b7a99",
+      "jar": "https://qiniu.gongxueyun.com/upload/4919333/2026-11-29/report/905948676_2_1795953602223.jar;md5;2060e2de432396fb0244d0f0f4f56702",
       "type": 3,
       "name": "文才[jar]",
       "ext": "https://www.tjrongze.com,https://y2s52n7.com,https://m.hkybqufgh.com,https://m.sizhengxt.com,https://m.9zhoukj.com,https://m.jiabaide.cn",
       "searchable": 1
     },
     {
-      "key": "Guazi",
-      "api": "csp_Guazi",
-      "jar": "https://qiniu.gongxueyun.com/upload/2371282/2026-11-12/noknow/759250805_1_1794505074145.jar;md5;53b51f8c239b727ce4cd18dc2c3b7a99",
-      "type": 3,
-      "name": "瓜子影视[jar]",
-      "searchable": 1
-    },
-    {
       "key": "SaoHuo",
       "api": "csp_SaoHuo",
-      "jar": "https://qiniu.gongxueyun.com/upload/2371282/2026-11-12/noknow/759250805_1_1794505074145.jar;md5;53b51f8c239b727ce4cd18dc2c3b7a99",
+      "jar": "https://qiniu.gongxueyun.com/upload/4919333/2026-11-29/report/905948676_2_1795953602223.jar;md5;2060e2de432396fb0244d0f0f4f56702",
       "type": 3,
       "name": "骚火电影[jar]",
       "ext": "https://shdy5.us",
@@ -2291,7 +2088,7 @@
     {
       "key": "Duboku",
       "api": "csp_Duboku",
-      "jar": "https://qiniu.gongxueyun.com/upload/2371282/2026-11-12/noknow/759250805_1_1794505074145.jar;md5;53b51f8c239b727ce4cd18dc2c3b7a99",
+      "jar": "https://qiniu.gongxueyun.com/upload/4919333/2026-11-29/report/905948676_2_1795953602223.jar;md5;2060e2de432396fb0244d0f0f4f56702",
       "type": 3,
       "name": "独播库[jar]",
       "searchable": 1,
@@ -2299,18 +2096,12 @@
       "changeable": 1
     },
     {
-      "key": "HonHon",
-      "api": "csp_HonHon",
-      "jar": "https://qiniu.gongxueyun.com/upload/2371282/2026-11-12/noknow/759250805_1_1794505074145.jar;md5;53b51f8c239b727ce4cd18dc2c3b7a99",
+      "key": "csp_Jpys",
+      "api": "csp_Jpys",
+      "jar": "https://ghfast.top/https://raw.githubusercontent.com/modis645/tvbox-scr/main/t01/spiders/j6cf1076eaf64.jar",
       "type": 3,
-      "name": "🍅┆红红┆短剧[jar]",
-      "ext": {
-        "host": "https://honhon.wya6.com",
-        "quality": "http:///1080p"
-      },
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1
+      "name": "🥇️┃金牌┃影视[jar]",
+      "ext": "https://y2s52n7.com"
     },
     {
       "key": "麒麟影院",
@@ -2325,19 +2116,24 @@
       "changeable": 0
     },
     {
-      "key": "wujin2",
-      "api": "https://api.wujinapi.me/api.php/provide/vod",
+      "key": "wzxxcz_131cdc217285",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/多瑙影院.py",
+      "type": 3,
+      "name": "多瑙影视[py]"
+    },
+    {
+      "key": "索尼",
+      "api": "https://suoniapi.com/api.php/provide/vod/",
       "type": 1,
-      "name": "无尽资源[cms]",
+      "name": "索尼 | 采集 [cms]",
       "searchable": 1,
       "quickSearch": 1,
-      "filterable": 1,
+      "changeable": 1,
       "categories": [
         "电影",
-        "连续剧",
+        "电视剧",
         "综艺",
         "动漫",
-        "资讯",
         "动作片",
         "喜剧片",
         "爱情片",
@@ -2346,14 +2142,13 @@
         "剧情片",
         "战争片",
         "国产剧",
-        "香港剧",
-        "台湾剧",
-        "美国剧",
-        "公告",
-        "头条",
+        "欧美剧",
+        "韩剧",
+        "日剧",
+        "港剧",
+        "台剧",
+        "泰剧",
         "纪录片",
-        "韩国剧",
-        "日本剧",
         "海外剧",
         "大陆综艺",
         "日韩综艺",
@@ -2362,33 +2157,96 @@
         "国产动漫",
         "日韩动漫",
         "欧美动漫",
-        "悬疑片",
         "动画片",
-        "犯罪片",
-        "奇幻片",
-        "邵氏电影",
-        "泰剧",
-        "体育赛事",
-        "篮球",
-        "影视解说",
-        "短剧",
         "港台动漫",
         "海外动漫",
         "演唱会",
+        "体育赛事",
+        "篮球",
         "足球",
         "预告片",
+        "斯诺克",
+        "影视解说",
+        "爽文短剧",
         "两性课堂",
+        "4K电影",
         "有声动漫",
         "女频恋爱",
         "反转爽剧",
-        "脑洞悬疑",
-        "年代穿越",
         "古装仙侠",
+        "年代穿越",
+        "脑洞悬疑",
         "现代都市",
+        "邵氏电影",
         "Netflix电影",
         "Netflix自制剧",
+        "预告解说",
+        "科普学习",
         "漫剧",
         "儿童儿歌"
+      ]
+    },
+    {
+      "key": "zuida",
+      "api": "https://api.zuidapi.com/api.php/provide/vod",
+      "type": 1,
+      "name": "最大资源[cms]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "categories": [
+        "电影",
+        "电视剧",
+        "综艺",
+        "动漫",
+        "动作片",
+        "喜剧片",
+        "爱情片",
+        "科幻片",
+        "恐怖片",
+        "剧情片",
+        "战争片",
+        "国产剧",
+        "欧美剧",
+        "韩剧",
+        "日剧",
+        "港剧",
+        "台剧",
+        "泰剧",
+        "纪录片",
+        "海外剧",
+        "大陆综艺",
+        "日韩综艺",
+        "港台综艺",
+        "欧美综艺",
+        "国产动漫",
+        "日韩动漫",
+        "欧美动漫",
+        "动画片",
+        "港台动漫",
+        "海外动漫",
+        "演唱会",
+        "体育赛事",
+        "篮球",
+        "足球",
+        "预告片",
+        "斯诺克",
+        "影视解说",
+        "爽文短剧",
+        "两性课堂",
+        "4K电影",
+        "有声动漫",
+        "女频恋爱",
+        "反转爽剧",
+        "古装仙侠",
+        "年代穿越",
+        "脑洞悬疑",
+        "现代都市",
+        "邵氏电影",
+        "Netflix电影",
+        "Netflix自制剧",
+        "科普学习",
+        "漫剧"
       ]
     },
     {
@@ -2431,10 +2289,10 @@
       ]
     },
     {
-      "key": "huya",
-      "api": "https://www.huyaapi.com/api.php/provide/vod",
+      "key": "jisu",
+      "api": "https://jszyapi.com/api.php/provide/vod",
       "type": 1,
-      "name": "虎牙资源[cms]",
+      "name": "极速影视[cms]",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
@@ -2463,12 +2321,73 @@
         "综艺",
         "台湾剧",
         "体育赛事",
+        "大陆综艺",
+        "日韩综艺",
+        "港台综艺",
+        "欧美综艺",
+        "灾难片",
+        "悬疑片",
+        "犯罪片",
+        "奇幻片",
         "短剧",
         "预告片",
         "足球",
         "篮球",
         "台球",
         "其他赛事",
+        "古装仙侠",
+        "现代都市",
+        "穿越年代",
+        "言情总裁",
+        "重生民国",
+        "反转爽剧",
+        "脑洞悬疑",
+        "AI漫剧"
+      ]
+    },
+    {
+      "key": "新浪",
+      "api": "https://api.xinlangapi.com/xinlangapi.php/provide/vod/",
+      "type": 1,
+      "name": "新浪资源[cms]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1,
+      "categories": [
+        "电影",
+        "电视剧",
+        "动漫",
+        "综艺",
+        "纪录片",
+        "动作片",
+        "爱情片",
+        "科幻片",
+        "战争片",
+        "剧情片",
+        "恐怖片",
+        "喜剧片",
+        "大陆剧",
+        "港澳剧",
+        "台湾剧",
+        "欧美剧",
+        "动画片",
+        "韩剧",
+        "日剧",
+        "泰剧",
+        "体育",
+        "短剧",
+        "预告片",
+        "足球",
+        "篮球",
+        "台球",
+        "其他赛事",
+        "中国动漫",
+        "日本动漫",
+        "欧美动漫",
+        "灾难片",
+        "悬疑片",
+        "犯罪片",
+        "奇幻片",
         "大陆综艺",
         "日韩综艺",
         "港台综艺",
@@ -2537,10 +2456,10 @@
       ]
     },
     {
-      "key": "jisu",
-      "api": "https://jszyapi.com/api.php/provide/vod",
+      "key": "huya",
+      "api": "https://www.huyaapi.com/api.php/provide/vod",
       "type": 1,
-      "name": "极速影视[cms]",
+      "name": "虎牙资源[cms]",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
@@ -2569,20 +2488,16 @@
         "综艺",
         "台湾剧",
         "体育赛事",
-        "大陆综艺",
-        "日韩综艺",
-        "港台综艺",
-        "欧美综艺",
-        "灾难片",
-        "悬疑片",
-        "犯罪片",
-        "奇幻片",
         "短剧",
         "预告片",
         "足球",
         "篮球",
         "台球",
         "其他赛事",
+        "大陆综艺",
+        "日韩综艺",
+        "港台综艺",
+        "欧美综艺",
         "古装仙侠",
         "现代都市",
         "穿越年代",
@@ -2591,6 +2506,101 @@
         "反转爽剧",
         "脑洞悬疑",
         "AI漫剧"
+      ]
+    },
+    {
+      "key": "hongniu",
+      "api": "https://www.hongniuzy2.com/api.php/provide/vod",
+      "type": 1,
+      "name": "🍀红牛资源[cms]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "categories": [
+        "电影",
+        "连续剧",
+        "综艺",
+        "动漫",
+        "动作片",
+        "喜剧片",
+        "爱情片",
+        "科幻片",
+        "恐怖片",
+        "剧情片",
+        "战争片",
+        "国产剧",
+        "港澳剧",
+        "日剧",
+        "欧美剧",
+        "台湾剧",
+        "泰剧",
+        "韩剧",
+        "纪录片",
+        "动漫电影",
+        "体育赛事",
+        "短剧",
+        "预告片",
+        "足球",
+        "篮球",
+        "台球",
+        "其他赛事",
+        "中国动漫",
+        "日本动漫",
+        "欧美动漫",
+        "大陆综艺",
+        "日韩综艺",
+        "港台综艺",
+        "欧美综艺",
+        "古装仙侠",
+        "现代都市",
+        "穿越年代",
+        "言情总裁",
+        "重生民国",
+        "反转爽剧",
+        "脑洞悬疑",
+        "AI漫剧"
+      ]
+    },
+    {
+      "key": "大众影视",
+      "api": "https://cdn.dzzyapi.com/api.php/provide/vod/",
+      "type": 1,
+      "name": "大众影视[cms]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1,
+      "categories": [
+        "电影",
+        "电视剧",
+        "综艺",
+        "动漫",
+        "剧情片",
+        "爱情片",
+        "喜剧片",
+        "恐怖片",
+        "科幻片",
+        "战争片",
+        "惊悚片",
+        "国产剧",
+        "港台剧",
+        "欧美剧",
+        "日剧",
+        "子类12",
+        "子类113",
+        "体育",
+        "短剧",
+        "动画片",
+        "纪录片",
+        "韩剧",
+        "泰剧",
+        "国产动漫",
+        "日本动漫",
+        "欧美动漫",
+        "动作片",
+        "犯罪片",
+        "奇幻片",
+        "海外动漫",
+        "海外剧"
       ]
     },
     {
@@ -2696,10 +2706,59 @@
       ]
     },
     {
-      "key": "hongniu",
-      "api": "https://www.hongniuzy2.com/api.php/provide/vod",
+      "key": "tianyazy",
+      "api": "https://tyyszyapi.com/api.php/provide/vod",
       "type": 1,
-      "name": "🍀红牛资源[cms]",
+      "name": "天涯资源[cms]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "categories": [
+        "电影",
+        "电视剧",
+        "综艺",
+        "动漫",
+        "动作片",
+        "喜剧片",
+        "爱情片",
+        "科幻片",
+        "恐怖片",
+        "剧情片",
+        "战争片",
+        "国产剧",
+        "欧美剧",
+        "韩国剧",
+        "日本剧",
+        "港台剧",
+        "台湾剧",
+        "泰国剧",
+        "纪录片",
+        "海外剧",
+        "大陆综艺",
+        "日韩综艺",
+        "港台综艺",
+        "欧美综艺",
+        "国产动漫",
+        "日韩动漫",
+        "欧美动漫",
+        "动画片",
+        "港台动漫",
+        "海外动漫",
+        "短剧",
+        "女频恋爱",
+        "反转爽剧",
+        "古装仙侠",
+        "年代穿越",
+        "脑洞悬疑",
+        "现代都市",
+        "ai短剧"
+      ]
+    },
+    {
+      "key": "hongniu3",
+      "api": "https://www.hongniuzy3.com/api.php/provide/vod",
+      "type": 1,
+      "name": "红牛资源[cms]",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
@@ -2749,18 +2808,19 @@
       ]
     },
     {
-      "key": "niuniu",
-      "api": "https://api.niuniuzy.me/api.php/provide/vod",
+      "key": "wujin2",
+      "api": "https://api.wujinapi.me/api.php/provide/vod",
       "type": 1,
-      "name": "牛牛点播[cms]",
+      "name": "无尽资源[cms]",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
       "categories": [
         "电影",
-        "电视剧",
+        "连续剧",
         "综艺",
         "动漫",
+        "资讯",
         "动作片",
         "喜剧片",
         "爱情片",
@@ -2769,13 +2829,14 @@
         "剧情片",
         "战争片",
         "国产剧",
-        "欧美剧",
-        "韩剧",
-        "日剧",
-        "港剧",
-        "台剧",
-        "泰剧",
+        "香港剧",
+        "台湾剧",
+        "美国剧",
+        "公告",
+        "头条",
         "纪录片",
+        "韩国剧",
+        "日本剧",
         "海外剧",
         "大陆综艺",
         "日韩综艺",
@@ -2784,31 +2845,100 @@
         "国产动漫",
         "日韩动漫",
         "欧美动漫",
+        "悬疑片",
         "动画片",
+        "犯罪片",
+        "奇幻片",
+        "邵氏电影",
+        "泰剧",
+        "体育赛事",
+        "篮球",
+        "影视解说",
+        "短剧",
         "港台动漫",
         "海外动漫",
         "演唱会",
-        "体育赛事",
-        "篮球",
         "足球",
         "预告片",
-        "斯诺克",
-        "影视解说",
-        "爽文短剧",
         "两性课堂",
-        "4K电影",
         "有声动漫",
         "女频恋爱",
         "反转爽剧",
-        "古装仙侠",
-        "年代穿越",
         "脑洞悬疑",
+        "年代穿越",
+        "古装仙侠",
         "现代都市",
-        "邵氏电影",
         "Netflix电影",
         "Netflix自制剧",
-        "科普学习",
-        "漫剧"
+        "漫剧",
+        "儿童儿歌"
+      ]
+    },
+    {
+      "key": "无尽",
+      "api": "https://api.wujinapi.net/api.php/provide/vod/",
+      "type": 1,
+      "name": "无尽资源[cms]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1,
+      "categories": [
+        "电影",
+        "连续剧",
+        "综艺",
+        "动漫",
+        "资讯",
+        "动作片",
+        "喜剧片",
+        "爱情片",
+        "科幻片",
+        "恐怖片",
+        "剧情片",
+        "战争片",
+        "国产剧",
+        "香港剧",
+        "台湾剧",
+        "美国剧",
+        "公告",
+        "头条",
+        "纪录片",
+        "韩国剧",
+        "日本剧",
+        "海外剧",
+        "大陆综艺",
+        "日韩综艺",
+        "港台综艺",
+        "欧美综艺",
+        "国产动漫",
+        "日韩动漫",
+        "欧美动漫",
+        "悬疑片",
+        "动画片",
+        "犯罪片",
+        "奇幻片",
+        "邵氏电影",
+        "泰剧",
+        "体育赛事",
+        "篮球",
+        "影视解说",
+        "短剧",
+        "港台动漫",
+        "海外动漫",
+        "演唱会",
+        "足球",
+        "预告片",
+        "两性课堂",
+        "有声动漫",
+        "女频恋爱",
+        "反转爽剧",
+        "脑洞悬疑",
+        "年代穿越",
+        "古装仙侠",
+        "现代都市",
+        "Netflix电影",
+        "Netflix自制剧",
+        "漫剧",
+        "儿童儿歌"
       ]
     },
     {
@@ -2872,6 +3002,230 @@
         "Netflix自制剧",
         "科普学习",
         "漫剧"
+      ]
+    },
+    {
+      "key": "zuidame",
+      "api": "http://zuidazy.me/api.php/provide/vod",
+      "type": 1,
+      "name": "🍀最大点播[cms]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "categories": [
+        "电影",
+        "电视剧",
+        "综艺",
+        "动漫",
+        "动作片",
+        "喜剧片",
+        "爱情片",
+        "科幻片",
+        "恐怖片",
+        "剧情片",
+        "战争片",
+        "国产剧",
+        "欧美剧",
+        "韩剧",
+        "日剧",
+        "港剧",
+        "台剧",
+        "泰剧",
+        "纪录片",
+        "海外剧",
+        "大陆综艺",
+        "日韩综艺",
+        "港台综艺",
+        "欧美综艺",
+        "国产动漫",
+        "日韩动漫",
+        "欧美动漫",
+        "动画片",
+        "港台动漫",
+        "海外动漫",
+        "演唱会",
+        "体育赛事",
+        "篮球",
+        "足球",
+        "预告片",
+        "斯诺克",
+        "影视解说",
+        "爽文短剧",
+        "两性课堂",
+        "4K电影",
+        "有声动漫",
+        "女频恋爱",
+        "反转爽剧",
+        "古装仙侠",
+        "年代穿越",
+        "脑洞悬疑",
+        "现代都市",
+        "邵氏电影",
+        "Netflix电影",
+        "Netflix自制剧",
+        "科普学习",
+        "漫剧"
+      ]
+    },
+    {
+      "key": "360",
+      "api": "https://360zyzz.com/api.php/provide/vod",
+      "type": 1,
+      "name": "360影视[cms]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "categories": [
+        "电影",
+        "连续剧",
+        "综艺",
+        "动漫",
+        "动作片",
+        "喜剧片",
+        "爱情片",
+        "科幻片",
+        "恐怖片",
+        "剧情片",
+        "战争片",
+        "国产剧",
+        "香港剧",
+        "韩国剧",
+        "欧美剧",
+        "体育",
+        "NBA",
+        "惊悚片",
+        "家庭篇",
+        "古装片",
+        "历史片",
+        "悬疑片",
+        "犯罪片",
+        "灾难片",
+        "纪录片",
+        "短片",
+        "动画片",
+        "台湾剧",
+        "日本剧",
+        "海外剧",
+        "泰国剧",
+        "大陆综艺",
+        "港台综艺",
+        "日韩综艺",
+        "欧美综艺",
+        "国产动漫",
+        "欧美动漫",
+        "日韩动漫",
+        "足球",
+        "篮球",
+        "未分类",
+        "西部片",
+        "爽文短剧",
+        "现代都市",
+        "脑洞悬疑",
+        "年代穿越",
+        "古装仙侠",
+        "反转爽剧",
+        "女频恋爱",
+        "成长逆袭"
+      ]
+    },
+    {
+      "key": "电影天堂",
+      "api": "http://caiji.dyttzyapi.com/api.php/provide/vod/",
+      "type": 1,
+      "name": "天堂[cms]",
+      "searchable": 1,
+      "quickSearch": 0,
+      "filterable": 0,
+      "changeable": 0,
+      "categories": [
+        "电影片",
+        "连续剧",
+        "综艺片",
+        "动漫片",
+        "动作片",
+        "喜剧片",
+        "爱情片",
+        "科幻片",
+        "恐怖片",
+        "剧情片",
+        "战争片",
+        "国产剧",
+        "香港剧",
+        "韩国剧",
+        "欧美剧",
+        "记录片",
+        "台湾剧",
+        "日本剧",
+        "海外剧",
+        "泰国剧",
+        "大陆综艺",
+        "港台综艺",
+        "日韩综艺",
+        "欧美综艺",
+        "国产动漫",
+        "日韩动漫",
+        "欧美动漫",
+        "港台动漫",
+        "海外动漫",
+        "短剧",
+        "动画片"
+      ]
+    },
+    {
+      "key": "haihua",
+      "api": "https://hhzyapi.com/api.php/provide/vod",
+      "type": 1,
+      "name": "海豚资源[cms]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "categories": [
+        "电视剧",
+        "电影",
+        "欧美剧",
+        "香港剧",
+        "韩剧",
+        "日剧",
+        "马泰剧",
+        "动作片",
+        "爱情片",
+        "喜剧片",
+        "科幻片",
+        "恐怖片",
+        "剧情片",
+        "战争片",
+        "记录片",
+        "动漫",
+        "内地剧",
+        "动画片",
+        "中国动漫",
+        "日本动漫",
+        "欧美动漫",
+        "综艺",
+        "台湾剧",
+        "大陆综艺",
+        "日韩综艺",
+        "港台综艺",
+        "欧美综艺",
+        "灾难片",
+        "悬疑片",
+        "犯罪片",
+        "奇幻片",
+        "短剧",
+        "预告片",
+        "体育赛事",
+        "足球",
+        "篮球",
+        "台球",
+        "其他赛事",
+        "古装仙侠",
+        "现代都市",
+        "穿越年代",
+        "言情总裁",
+        "重生民国",
+        "反转爽剧",
+        "脑洞悬疑",
+        "AI漫剧"
       ]
     },
     {
@@ -2942,109 +3296,10 @@
       ]
     },
     {
-      "key": "大众影视",
-      "api": "https://cdn.dzzyapi.com/api.php/provide/vod/",
+      "key": "yaya",
+      "api": "https://cj.yayazy.net/api.php/provide/vod",
       "type": 1,
-      "name": "大众影视[cms]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "categories": [
-        "电影",
-        "电视剧",
-        "综艺",
-        "动漫",
-        "剧情片",
-        "爱情片",
-        "喜剧片",
-        "恐怖片",
-        "科幻片",
-        "战争片",
-        "惊悚片",
-        "国产剧",
-        "港台剧",
-        "欧美剧",
-        "日剧",
-        "子类12",
-        "子类113",
-        "体育",
-        "短剧",
-        "动画片",
-        "纪录片",
-        "韩剧",
-        "泰剧",
-        "国产动漫",
-        "日本动漫",
-        "欧美动漫",
-        "动作片",
-        "犯罪片",
-        "奇幻片",
-        "海外动漫",
-        "海外剧"
-      ]
-    },
-    {
-      "key": "新浪",
-      "api": "https://api.xinlangapi.com/xinlangapi.php/provide/vod/",
-      "type": 1,
-      "name": "新浪资源[cms]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "categories": [
-        "电影",
-        "电视剧",
-        "动漫",
-        "综艺",
-        "纪录片",
-        "动作片",
-        "爱情片",
-        "科幻片",
-        "战争片",
-        "剧情片",
-        "恐怖片",
-        "喜剧片",
-        "大陆剧",
-        "港澳剧",
-        "台湾剧",
-        "欧美剧",
-        "动画片",
-        "韩剧",
-        "日剧",
-        "泰剧",
-        "体育",
-        "短剧",
-        "预告片",
-        "足球",
-        "篮球",
-        "台球",
-        "其他赛事",
-        "中国动漫",
-        "日本动漫",
-        "欧美动漫",
-        "灾难片",
-        "悬疑片",
-        "犯罪片",
-        "奇幻片",
-        "大陆综艺",
-        "日韩综艺",
-        "港台综艺",
-        "欧美综艺",
-        "古装仙侠",
-        "现代都市",
-        "穿越年代",
-        "言情总裁",
-        "重生民国",
-        "反转爽剧",
-        "脑洞悬疑",
-        "AI漫剧"
-      ]
-    },
-    {
-      "key": "zuidame",
-      "api": "http://zuidazy.me/api.php/provide/vod",
-      "type": 1,
-      "name": "🍀最大点播[cms]",
+      "name": "丫丫点播[cms]",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
@@ -3167,130 +3422,10 @@
       ]
     },
     {
-      "key": "hongniu3",
-      "api": "https://www.hongniuzy3.com/api.php/provide/vod",
+      "key": "niuniu",
+      "api": "https://api.niuniuzy.me/api.php/provide/vod",
       "type": 1,
-      "name": "红牛资源[cms]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "categories": [
-        "电影",
-        "连续剧",
-        "综艺",
-        "动漫",
-        "动作片",
-        "喜剧片",
-        "爱情片",
-        "科幻片",
-        "恐怖片",
-        "剧情片",
-        "战争片",
-        "国产剧",
-        "港澳剧",
-        "日剧",
-        "欧美剧",
-        "台湾剧",
-        "泰剧",
-        "韩剧",
-        "纪录片",
-        "动漫电影",
-        "体育赛事",
-        "短剧",
-        "预告片",
-        "足球",
-        "篮球",
-        "台球",
-        "其他赛事",
-        "中国动漫",
-        "日本动漫",
-        "欧美动漫",
-        "大陆综艺",
-        "日韩综艺",
-        "港台综艺",
-        "欧美综艺",
-        "古装仙侠",
-        "现代都市",
-        "穿越年代",
-        "言情总裁",
-        "重生民国",
-        "反转爽剧",
-        "脑洞悬疑",
-        "AI漫剧"
-      ]
-    },
-    {
-      "key": "无尽",
-      "api": "https://api.wujinapi.net/api.php/provide/vod/",
-      "type": 1,
-      "name": "无尽资源[cms]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "categories": [
-        "电影",
-        "连续剧",
-        "综艺",
-        "动漫",
-        "资讯",
-        "动作片",
-        "喜剧片",
-        "爱情片",
-        "科幻片",
-        "恐怖片",
-        "剧情片",
-        "战争片",
-        "国产剧",
-        "香港剧",
-        "台湾剧",
-        "美国剧",
-        "公告",
-        "头条",
-        "纪录片",
-        "韩国剧",
-        "日本剧",
-        "海外剧",
-        "大陆综艺",
-        "日韩综艺",
-        "港台综艺",
-        "欧美综艺",
-        "国产动漫",
-        "日韩动漫",
-        "欧美动漫",
-        "悬疑片",
-        "动画片",
-        "犯罪片",
-        "奇幻片",
-        "邵氏电影",
-        "泰剧",
-        "体育赛事",
-        "篮球",
-        "影视解说",
-        "短剧",
-        "港台动漫",
-        "海外动漫",
-        "演唱会",
-        "足球",
-        "预告片",
-        "两性课堂",
-        "有声动漫",
-        "女频恋爱",
-        "反转爽剧",
-        "脑洞悬疑",
-        "年代穿越",
-        "古装仙侠",
-        "现代都市",
-        "Netflix电影",
-        "Netflix自制剧",
-        "漫剧",
-        "儿童儿歌"
-      ]
-    },
-    {
-      "key": "zuida",
-      "api": "https://api.zuidapi.com/api.php/provide/vod",
-      "type": 1,
-      "name": "最大资源[cms]",
+      "name": "牛牛点播[cms]",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
@@ -3347,6 +3482,59 @@
         "Netflix自制剧",
         "科普学习",
         "漫剧"
+      ]
+    },
+    {
+      "key": "jinying",
+      "api": "https://jinyingzy.com/api.php/provide/vod",
+      "type": 1,
+      "name": "金鹰资源[cms]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "categories": [
+        "电视剧",
+        "电影",
+        "欧美剧",
+        "香港剧",
+        "韩剧",
+        "日剧",
+        "马泰剧",
+        "动作片",
+        "爱情片",
+        "喜剧片",
+        "科幻片",
+        "恐怖片",
+        "剧情片",
+        "战争片",
+        "记录片",
+        "动漫",
+        "内地剧",
+        "动画片",
+        "中国动漫",
+        "日本动漫",
+        "欧美动漫",
+        "综艺",
+        "台湾剧",
+        "体育赛事",
+        "短剧",
+        "预告片",
+        "足球",
+        "篮球",
+        "台球",
+        "其他赛事",
+        "大陆综艺",
+        "日韩综艺",
+        "港台综艺",
+        "欧美综艺",
+        "古装仙侠",
+        "现代都市",
+        "穿越年代",
+        "言情总裁",
+        "重生民国",
+        "反转爽剧",
+        "脑洞悬疑",
+        "AI漫剧"
       ]
     },
     {
@@ -3414,615 +3602,6 @@
         "Netflix自制剧",
         "漫剧",
         "儿童儿歌"
-      ]
-    },
-    {
-      "key": "ikun",
-      "api": "https://ikunzyapi.com/api.php/provide/vod/",
-      "type": 1,
-      "name": "ikun | 采集[cms]",
-      "playerType": 1,
-      "searchable": 1,
-      "changeable": 1,
-      "categories": [
-        "电影",
-        "连续剧",
-        "综艺",
-        "动漫",
-        "动作片",
-        "喜剧片",
-        "爱情片",
-        "科幻片",
-        "恐怖片",
-        "剧情片",
-        "战争片",
-        "惊悚片",
-        "家庭片",
-        "古装片",
-        "历史片",
-        "悬疑片",
-        "犯罪片",
-        "灾难片",
-        "记录片",
-        "短片",
-        "动画片",
-        "国产剧",
-        "香港剧",
-        "韩国剧",
-        "欧美剧",
-        "台湾剧",
-        "日本剧",
-        "海外剧",
-        "泰国剧",
-        "大陆综艺",
-        "港台综艺",
-        "日韩综艺",
-        "欧美综艺",
-        "国产动漫",
-        "欧美动漫",
-        "日本动漫",
-        "体育",
-        "足球",
-        "内地明星",
-        "港台明星",
-        "爽文短剧",
-        "德甲",
-        "意甲",
-        "英超",
-        "西甲",
-        "法甲",
-        "NBA",
-        "CBA",
-        "LPL",
-        "WCBA",
-        "篮球",
-        "里番动漫"
-      ]
-    },
-    {
-      "key": "索尼",
-      "api": "https://suoniapi.com/api.php/provide/vod/",
-      "type": 1,
-      "name": "索尼 | 采集 [cms]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "categories": [
-        "电影",
-        "电视剧",
-        "综艺",
-        "动漫",
-        "动作片",
-        "喜剧片",
-        "爱情片",
-        "科幻片",
-        "恐怖片",
-        "剧情片",
-        "战争片",
-        "国产剧",
-        "欧美剧",
-        "韩剧",
-        "日剧",
-        "港剧",
-        "台剧",
-        "泰剧",
-        "纪录片",
-        "海外剧",
-        "大陆综艺",
-        "日韩综艺",
-        "港台综艺",
-        "欧美综艺",
-        "国产动漫",
-        "日韩动漫",
-        "欧美动漫",
-        "动画片",
-        "港台动漫",
-        "海外动漫",
-        "演唱会",
-        "体育赛事",
-        "篮球",
-        "足球",
-        "预告片",
-        "斯诺克",
-        "影视解说",
-        "爽文短剧",
-        "两性课堂",
-        "4K电影",
-        "有声动漫",
-        "女频恋爱",
-        "反转爽剧",
-        "古装仙侠",
-        "年代穿越",
-        "脑洞悬疑",
-        "现代都市",
-        "邵氏电影",
-        "Netflix电影",
-        "Netflix自制剧",
-        "预告解说",
-        "科普学习",
-        "漫剧",
-        "儿童儿歌"
-      ]
-    },
-    {
-      "key": "yaya",
-      "api": "https://cj.yayazy.net/api.php/provide/vod",
-      "type": 1,
-      "name": "丫丫点播[cms]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "categories": [
-        "电影",
-        "电视剧",
-        "综艺",
-        "动漫",
-        "动作片",
-        "喜剧片",
-        "爱情片",
-        "科幻片",
-        "恐怖片",
-        "剧情片",
-        "战争片",
-        "国产剧",
-        "欧美剧",
-        "韩剧",
-        "日剧",
-        "港剧",
-        "台剧",
-        "泰剧",
-        "纪录片",
-        "海外剧",
-        "大陆综艺",
-        "日韩综艺",
-        "港台综艺",
-        "欧美综艺",
-        "国产动漫",
-        "日韩动漫",
-        "欧美动漫",
-        "动画片",
-        "港台动漫",
-        "海外动漫",
-        "演唱会",
-        "体育赛事",
-        "篮球",
-        "足球",
-        "预告片",
-        "斯诺克",
-        "影视解说",
-        "爽文短剧",
-        "两性课堂",
-        "4K电影",
-        "有声动漫",
-        "女频恋爱",
-        "反转爽剧",
-        "古装仙侠",
-        "年代穿越",
-        "脑洞悬疑",
-        "现代都市",
-        "邵氏电影",
-        "Netflix电影",
-        "Netflix自制剧",
-        "科普学习",
-        "漫剧"
-      ]
-    },
-    {
-      "key": "tianyazy",
-      "api": "https://tyyszyapi.com/api.php/provide/vod",
-      "type": 1,
-      "name": "天涯资源[cms]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "categories": [
-        "电影",
-        "电视剧",
-        "综艺",
-        "动漫",
-        "动作片",
-        "喜剧片",
-        "爱情片",
-        "科幻片",
-        "恐怖片",
-        "剧情片",
-        "战争片",
-        "国产剧",
-        "欧美剧",
-        "韩国剧",
-        "日本剧",
-        "港台剧",
-        "台湾剧",
-        "泰国剧",
-        "纪录片",
-        "海外剧",
-        "大陆综艺",
-        "日韩综艺",
-        "港台综艺",
-        "欧美综艺",
-        "国产动漫",
-        "日韩动漫",
-        "欧美动漫",
-        "动画片",
-        "港台动漫",
-        "海外动漫",
-        "短剧",
-        "女频恋爱",
-        "反转爽剧",
-        "古装仙侠",
-        "年代穿越",
-        "脑洞悬疑",
-        "现代都市",
-        "ai短剧"
-      ]
-    },
-    {
-      "key": "haihua",
-      "api": "https://hhzyapi.com/api.php/provide/vod",
-      "type": 1,
-      "name": "海豚资源[cms]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "categories": [
-        "电视剧",
-        "电影",
-        "欧美剧",
-        "香港剧",
-        "韩剧",
-        "日剧",
-        "马泰剧",
-        "动作片",
-        "爱情片",
-        "喜剧片",
-        "科幻片",
-        "恐怖片",
-        "剧情片",
-        "战争片",
-        "记录片",
-        "动漫",
-        "内地剧",
-        "动画片",
-        "中国动漫",
-        "日本动漫",
-        "欧美动漫",
-        "综艺",
-        "台湾剧",
-        "大陆综艺",
-        "日韩综艺",
-        "港台综艺",
-        "欧美综艺",
-        "灾难片",
-        "悬疑片",
-        "犯罪片",
-        "奇幻片",
-        "短剧",
-        "预告片",
-        "体育赛事",
-        "足球",
-        "篮球",
-        "台球",
-        "其他赛事",
-        "古装仙侠",
-        "现代都市",
-        "穿越年代",
-        "言情总裁",
-        "重生民国",
-        "反转爽剧",
-        "脑洞悬疑",
-        "AI漫剧"
-      ]
-    },
-    {
-      "key": "360",
-      "api": "https://360zyzz.com/api.php/provide/vod",
-      "type": 1,
-      "name": "360影视[cms]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "categories": [
-        "电影",
-        "连续剧",
-        "综艺",
-        "动漫",
-        "动作片",
-        "喜剧片",
-        "爱情片",
-        "科幻片",
-        "恐怖片",
-        "剧情片",
-        "战争片",
-        "国产剧",
-        "香港剧",
-        "韩国剧",
-        "欧美剧",
-        "体育",
-        "NBA",
-        "惊悚片",
-        "家庭篇",
-        "古装片",
-        "历史片",
-        "悬疑片",
-        "犯罪片",
-        "灾难片",
-        "纪录片",
-        "短片",
-        "动画片",
-        "台湾剧",
-        "日本剧",
-        "海外剧",
-        "泰国剧",
-        "大陆综艺",
-        "港台综艺",
-        "日韩综艺",
-        "欧美综艺",
-        "国产动漫",
-        "欧美动漫",
-        "日韩动漫",
-        "足球",
-        "篮球",
-        "未分类",
-        "西部片",
-        "爽文短剧",
-        "现代都市",
-        "脑洞悬疑",
-        "年代穿越",
-        "古装仙侠",
-        "反转爽剧",
-        "女频恋爱",
-        "成长逆袭"
-      ]
-    },
-    {
-      "key": "电影天堂",
-      "api": "http://caiji.dyttzyapi.com/api.php/provide/vod/",
-      "type": 1,
-      "name": "天堂[cms]",
-      "searchable": 1,
-      "quickSearch": 0,
-      "filterable": 0,
-      "changeable": 0,
-      "categories": [
-        "电影片",
-        "连续剧",
-        "综艺片",
-        "动漫片",
-        "动作片",
-        "喜剧片",
-        "爱情片",
-        "科幻片",
-        "恐怖片",
-        "剧情片",
-        "战争片",
-        "国产剧",
-        "香港剧",
-        "韩国剧",
-        "欧美剧",
-        "记录片",
-        "台湾剧",
-        "日本剧",
-        "海外剧",
-        "泰国剧",
-        "大陆综艺",
-        "港台综艺",
-        "日韩综艺",
-        "欧美综艺",
-        "国产动漫",
-        "日韩动漫",
-        "欧美动漫",
-        "港台动漫",
-        "海外动漫",
-        "短剧",
-        "动画片"
-      ]
-    },
-    {
-      "key": "速播",
-      "api": "https://subocaiji.com/api.php/provide/vod/",
-      "type": 1,
-      "name": "速播资源[cms]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "categories": [
-        "电影",
-        "电视剧",
-        "动漫",
-        "综艺",
-        "纪录片",
-        "动作片",
-        "爱情片",
-        "科幻片",
-        "战争片",
-        "剧情片",
-        "恐怖片",
-        "喜剧片",
-        "动漫电影",
-        "大陆剧",
-        "台湾剧",
-        "韩剧",
-        "美剧",
-        "港澳剧",
-        "日剧",
-        "泰剧",
-        "体育赛事",
-        "中国动漫",
-        "日本动漫",
-        "欧美动漫",
-        "短剧",
-        "预告片",
-        "足球",
-        "篮球",
-        "台球",
-        "其他赛事",
-        "大陆综艺",
-        "日韩综艺",
-        "港台综艺",
-        "欧美综艺",
-        "古装仙侠",
-        "现代都市",
-        "穿越年代",
-        "言情总裁",
-        "重生民国",
-        "反转爽剧",
-        "脑洞悬疑",
-        "AI漫剧"
-      ]
-    },
-    {
-      "key": "情缘影视·暴风",
-      "api": "https://app.bfzyapi.com/api.php/provide/vod/",
-      "type": 1,
-      "name": "超级秒播[cms]",
-      "categories": [
-        "电影片",
-        "动作片",
-        "喜剧片",
-        "恐怖片",
-        "科幻片",
-        "爱情片",
-        "剧情片",
-        "战争片",
-        "纪录片",
-        "理论片",
-        "连续剧",
-        "国产剧",
-        "欧美剧",
-        "香港剧",
-        "韩国剧",
-        "台湾剧",
-        "日本剧",
-        "海外剧",
-        "泰国剧",
-        "动漫片",
-        "国产动漫",
-        "日韩动漫",
-        "欧美动漫",
-        "港台动漫",
-        "海外动漫",
-        "综艺片",
-        "大陆综艺",
-        "港台综艺",
-        "日韩综艺",
-        "欧美综艺",
-        "动画片",
-        "电影解说",
-        "预告片",
-        "体育赛事",
-        "足球",
-        "篮球",
-        "网球",
-        "斯诺克",
-        "短剧大全",
-        "重生民国",
-        "穿越年代",
-        "现代言情",
-        "反转爽文",
-        "女恋总裁",
-        "闪婚离婚",
-        "都市脑洞",
-        "古装仙侠",
-        "AI漫剧"
-      ]
-    },
-    {
-      "key": "feifan",
-      "api": "http://ffzy5.tv/api.php/provide/vod",
-      "type": 1,
-      "name": "🍀非凡资源[cms]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "categories": [
-        "电影片",
-        "连续剧",
-        "综艺片",
-        "动漫片",
-        "动作片",
-        "喜剧片",
-        "爱情片",
-        "科幻片",
-        "恐怖片",
-        "剧情片",
-        "战争片",
-        "国产剧",
-        "香港剧",
-        "韩国剧",
-        "欧美剧",
-        "记录片",
-        "台湾剧",
-        "日本剧",
-        "海外剧",
-        "泰国剧",
-        "大陆综艺",
-        "港台综艺",
-        "日韩综艺",
-        "欧美综艺",
-        "国产动漫",
-        "日韩动漫",
-        "欧美动漫",
-        "港台动漫",
-        "海外动漫",
-        "短剧"
-      ]
-    },
-    {
-      "key": "暴風",
-      "api": "https://bfzyapi.com/api.php/provide/vod/",
-      "type": 1,
-      "name": "暴风资源[cms]",
-      "searchable": 1,
-      "changeable": 1,
-      "categories": [
-        "电影片",
-        "动作片",
-        "喜剧片",
-        "恐怖片",
-        "科幻片",
-        "爱情片",
-        "剧情片",
-        "战争片",
-        "纪录片",
-        "理论片",
-        "连续剧",
-        "国产剧",
-        "欧美剧",
-        "香港剧",
-        "韩国剧",
-        "台湾剧",
-        "日本剧",
-        "海外剧",
-        "泰国剧",
-        "动漫片",
-        "国产动漫",
-        "日韩动漫",
-        "欧美动漫",
-        "港台动漫",
-        "海外动漫",
-        "综艺片",
-        "大陆综艺",
-        "港台综艺",
-        "日韩综艺",
-        "欧美综艺",
-        "动画片",
-        "电影解说",
-        "预告片",
-        "体育赛事",
-        "足球",
-        "篮球",
-        "网球",
-        "斯诺克",
-        "短剧大全",
-        "重生民国",
-        "穿越年代",
-        "现代言情",
-        "反转爽文",
-        "女恋总裁",
-        "闪婚离婚",
-        "都市脑洞",
-        "古装仙侠",
-        "AI漫剧"
       ]
     },
     {
@@ -4098,55 +3677,246 @@
       ]
     },
     {
-      "key": "jinying",
-      "api": "https://jinyingzy.com/api.php/provide/vod",
+      "key": "创享",
+      "api": "https://ys.cxkjg.cn/api/provide/vod/",
       "type": 1,
-      "name": "金鹰资源[cms]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
+      "name": "创享采集[cms]",
       "categories": [
         "电视剧",
         "电影",
+        "记录片",
+        "动漫",
+        "综艺",
+        "体育赛事",
+        "短剧",
+        "现代都市",
+        "穿越年代"
+      ]
+    },
+    {
+      "key": "情缘影视·暴风",
+      "api": "https://app.bfzyapi.com/api.php/provide/vod/",
+      "type": 1,
+      "name": "超级秒播[cms]",
+      "categories": [
+        "电影片",
+        "动作片",
+        "喜剧片",
+        "恐怖片",
+        "科幻片",
+        "爱情片",
+        "剧情片",
+        "战争片",
+        "纪录片",
+        "理论片",
+        "连续剧",
+        "国产剧",
         "欧美剧",
         "香港剧",
-        "韩剧",
-        "日剧",
-        "马泰剧",
+        "韩国剧",
+        "台湾剧",
+        "日本剧",
+        "海外剧",
+        "泰国剧",
+        "动漫片",
+        "国产动漫",
+        "日韩动漫",
+        "欧美动漫",
+        "港台动漫",
+        "海外动漫",
+        "综艺片",
+        "大陆综艺",
+        "港台综艺",
+        "日韩综艺",
+        "欧美综艺",
+        "动画片",
+        "电影解说",
+        "预告片",
+        "体育赛事",
+        "足球",
+        "篮球",
+        "网球",
+        "斯诺克",
+        "短剧大全",
+        "重生民国",
+        "穿越年代",
+        "现代言情",
+        "反转爽文",
+        "女恋总裁",
+        "闪婚离婚",
+        "都市脑洞",
+        "古装仙侠",
+        "AI漫剧"
+      ]
+    },
+    {
+      "key": "暴風",
+      "api": "https://bfzyapi.com/api.php/provide/vod/",
+      "type": 1,
+      "name": "暴风资源[cms]",
+      "searchable": 1,
+      "changeable": 1,
+      "categories": [
+        "电影片",
         "动作片",
-        "爱情片",
         "喜剧片",
+        "恐怖片",
+        "科幻片",
+        "爱情片",
+        "剧情片",
+        "战争片",
+        "纪录片",
+        "理论片",
+        "连续剧",
+        "国产剧",
+        "欧美剧",
+        "香港剧",
+        "韩国剧",
+        "台湾剧",
+        "日本剧",
+        "海外剧",
+        "泰国剧",
+        "动漫片",
+        "国产动漫",
+        "日韩动漫",
+        "欧美动漫",
+        "港台动漫",
+        "海外动漫",
+        "综艺片",
+        "大陆综艺",
+        "港台综艺",
+        "日韩综艺",
+        "欧美综艺",
+        "动画片",
+        "电影解说",
+        "预告片",
+        "体育赛事",
+        "足球",
+        "篮球",
+        "网球",
+        "斯诺克",
+        "短剧大全",
+        "重生民国",
+        "穿越年代",
+        "现代言情",
+        "反转爽文",
+        "女恋总裁",
+        "闪婚离婚",
+        "都市脑洞",
+        "古装仙侠",
+        "AI漫剧"
+      ]
+    },
+    {
+      "key": "ikun",
+      "api": "https://ikunzyapi.com/api.php/provide/vod/",
+      "type": 1,
+      "name": "ikun | 采集[cms]",
+      "playerType": 1,
+      "searchable": 1,
+      "changeable": 1,
+      "categories": [
+        "电影",
+        "连续剧",
+        "综艺",
+        "动漫",
+        "动作片",
+        "喜剧片",
+        "爱情片",
         "科幻片",
         "恐怖片",
         "剧情片",
         "战争片",
+        "惊悚片",
+        "家庭片",
+        "古装片",
+        "历史片",
+        "悬疑片",
+        "犯罪片",
+        "灾难片",
         "记录片",
-        "动漫",
-        "内地剧",
+        "短片",
         "动画片",
-        "中国动漫",
-        "日本动漫",
-        "欧美动漫",
-        "综艺",
+        "国产剧",
+        "香港剧",
+        "韩国剧",
+        "欧美剧",
         "台湾剧",
-        "体育赛事",
-        "短剧",
-        "预告片",
+        "日本剧",
+        "海外剧",
+        "泰国剧",
+        "大陆综艺",
+        "港台综艺",
+        "日韩综艺",
+        "欧美综艺",
+        "国产动漫",
+        "欧美动漫",
+        "日本动漫",
+        "体育",
+        "足球",
+        "内地明星",
+        "港台明星",
+        "爽文短剧",
+        "德甲",
+        "意甲",
+        "英超",
+        "西甲",
+        "法甲",
+        "NBA",
+        "CBA",
+        "LPL",
+        "WCBA",
+        "篮球",
+        "里番动漫"
+      ]
+    },
+    {
+      "key": "量子资源",
+      "api": "https://lzizy1.com/api.php/provide/vod/",
+      "type": 1,
+      "name": "量子资源[cms]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 0,
+      "categories": [
+        "电影片",
+        "连续剧",
+        "综艺片",
+        "动漫片",
+        "动作片",
+        "喜剧片",
+        "爱情片",
+        "科幻片",
+        "恐怖片",
+        "剧情片",
+        "战争片",
+        "国产剧",
+        "香港剧",
+        "韩国剧",
+        "欧美剧",
+        "记录片",
+        "台湾剧",
+        "日本剧",
+        "海外剧",
+        "泰国剧",
+        "大陆综艺",
+        "港台综艺",
+        "日韩综艺",
+        "欧美综艺",
+        "国产动漫",
+        "日韩动漫",
+        "欧美动漫",
+        "港台动漫",
+        "海外动漫",
+        "电影解说",
+        "体育",
         "足球",
         "篮球",
-        "台球",
-        "其他赛事",
-        "大陆综艺",
-        "日韩综艺",
-        "港台综艺",
-        "欧美综艺",
-        "古装仙侠",
-        "现代都市",
-        "穿越年代",
-        "言情总裁",
-        "重生民国",
-        "反转爽剧",
-        "脑洞悬疑",
+        "网球",
+        "斯诺克",
+        "预告片",
+        "短剧",
+        "动画片",
         "AI漫剧"
       ]
     },
@@ -4214,13 +3984,66 @@
       ]
     },
     {
-      "key": "西瓜资源",
-      "api": "https://xiguazy.tv/api.php/provide/vod/",
+      "key": "速播",
+      "api": "https://subocaiji.com/api.php/provide/vod/",
       "type": 1,
-      "name": "西瓜资源[cms]",
+      "name": "速播资源[cms]",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1,
+      "categories": [
+        "电影",
+        "电视剧",
+        "动漫",
+        "综艺",
+        "纪录片",
+        "动作片",
+        "爱情片",
+        "科幻片",
+        "战争片",
+        "剧情片",
+        "恐怖片",
+        "喜剧片",
+        "动漫电影",
+        "大陆剧",
+        "台湾剧",
+        "韩剧",
+        "美剧",
+        "港澳剧",
+        "日剧",
+        "泰剧",
+        "体育赛事",
+        "中国动漫",
+        "日本动漫",
+        "欧美动漫",
+        "短剧",
+        "预告片",
+        "足球",
+        "篮球",
+        "台球",
+        "其他赛事",
+        "大陆综艺",
+        "日韩综艺",
+        "港台综艺",
+        "欧美综艺",
+        "古装仙侠",
+        "现代都市",
+        "穿越年代",
+        "言情总裁",
+        "重生民国",
+        "反转爽剧",
+        "脑洞悬疑",
+        "AI漫剧"
+      ]
+    },
+    {
+      "key": "量子",
+      "api": "http://cj.lziapi.com/api.php/provide/vod/",
+      "type": 1,
+      "name": "量子秒播[cms]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 0,
       "categories": [
         "电影片",
         "连续剧",
@@ -4251,19 +4074,16 @@
         "欧美动漫",
         "港台动漫",
         "海外动漫",
-        "短剧",
-        "动画片",
-        "女恋总裁",
-        "都市脑洞",
-        "闪婚离婚",
-        "现代言情",
-        "反转爽文",
-        "古装仙侠",
-        "重生民国",
-        "穿越年代",
+        "电影解说",
         "体育",
         "足球",
-        "篮球"
+        "篮球",
+        "网球",
+        "斯诺克",
+        "预告片",
+        "短剧",
+        "动画片",
+        "AI漫剧"
       ]
     },
     {
@@ -4321,73 +4141,10 @@
       ]
     },
     {
-      "key": "maotai",
-      "api": "https://caiji.maotaizy.cc/api.php/provide/vod",
+      "key": "西瓜资源",
+      "api": "https://xiguazy.tv/api.php/provide/vod/",
       "type": 1,
-      "name": "茅台资源[cms]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "categories": [
-        "电影",
-        "连续剧",
-        "综艺片",
-        "动漫",
-        "纪录片",
-        "动作片",
-        "爱情片",
-        "喜剧片",
-        "科幻片",
-        "恐怖片",
-        "剧情片",
-        "战争片",
-        "国产剧",
-        "香港剧",
-        "欧美剧",
-        "韩剧",
-        "动漫电影",
-        "泰国剧",
-        "日本剧",
-        "台湾剧",
-        "海外剧",
-        "大陆综艺",
-        "日韩综艺",
-        "港台综艺",
-        "欧美综艺",
-        "演唱会",
-        "国产动漫",
-        "日本动漫",
-        "欧美动漫",
-        "海外动漫",
-        "新闻资讯",
-        "体育赛事",
-        "短剧大全",
-        "篮球",
-        "足球",
-        "网球",
-        "斯诺克",
-        "LPL",
-        "重生民国",
-        "穿越现代",
-        "反转爽剧",
-        "言情总裁",
-        "现代都市",
-        "古装仙侠",
-        "悬疑烧脑",
-        "惊悚片",
-        "电影资讯",
-        "娱乐新闻",
-        "预告片",
-        "AI短剧",
-        "AI动漫",
-        "记录片"
-      ]
-    },
-    {
-      "key": "非凡",
-      "api": "https://cj.ffzyapi.com/api.php/provide/vod/",
-      "type": 1,
-      "name": "非凡资源[cms]",
+      "name": "西瓜资源[cms]",
       "searchable": 1,
       "quickSearch": 1,
       "changeable": 1,
@@ -4421,98 +4178,19 @@
         "欧美动漫",
         "港台动漫",
         "海外动漫",
-        "短剧"
-      ]
-    },
-    {
-      "key": "量子",
-      "api": "https://cj.lziapi.com/api.php/provide/vod/",
-      "type": 1,
-      "name": "量子 | 采集[cms]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "changeable": 1,
-      "categories": [
-        "电影片",
-        "连续剧",
-        "综艺片",
-        "动漫片",
-        "动作片",
-        "喜剧片",
-        "爱情片",
-        "科幻片",
-        "恐怖片",
-        "剧情片",
-        "战争片",
-        "国产剧",
-        "香港剧",
-        "韩国剧",
-        "欧美剧",
-        "记录片",
-        "台湾剧",
-        "日本剧",
-        "海外剧",
-        "泰国剧",
-        "大陆综艺",
-        "港台综艺",
-        "日韩综艺",
-        "欧美综艺",
-        "国产动漫",
-        "日韩动漫",
-        "欧美动漫",
-        "港台动漫",
-        "海外动漫",
-        "电影解说",
-        "体育",
-        "足球",
-        "篮球",
-        "网球",
-        "斯诺克",
-        "预告片",
         "短剧",
         "动画片",
-        "AI漫剧"
-      ]
-    },
-    {
-      "key": "feifanapi",
-      "api": "https://api.ffzyapi.com/api.php/provide/vod",
-      "type": 1,
-      "name": "非凡资源[cms]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 1,
-      "categories": [
-        "电影片",
-        "连续剧",
-        "综艺片",
-        "动漫片",
-        "动作片",
-        "喜剧片",
-        "爱情片",
-        "科幻片",
-        "恐怖片",
-        "剧情片",
-        "战争片",
-        "国产剧",
-        "香港剧",
-        "韩国剧",
-        "欧美剧",
-        "记录片",
-        "台湾剧",
-        "日本剧",
-        "海外剧",
-        "泰国剧",
-        "大陆综艺",
-        "港台综艺",
-        "日韩综艺",
-        "欧美综艺",
-        "国产动漫",
-        "日韩动漫",
-        "欧美动漫",
-        "港台动漫",
-        "海外动漫",
-        "短剧"
+        "女恋总裁",
+        "都市脑洞",
+        "闪婚离婚",
+        "现代言情",
+        "反转爽文",
+        "古装仙侠",
+        "重生民国",
+        "穿越年代",
+        "体育",
+        "足球",
+        "篮球"
       ]
     },
     {
@@ -4625,104 +4303,9 @@
         "亲子",
         "古装"
       ]
-    },
-    {
-      "key": "量子资源",
-      "api": "https://lzizy1.com/api.php/provide/vod/",
-      "type": 1,
-      "name": "量子资源[cms]",
-      "searchable": 1,
-      "quickSearch": 1,
-      "filterable": 0,
-      "categories": [
-        "电影片",
-        "连续剧",
-        "综艺片",
-        "动漫片",
-        "动作片",
-        "喜剧片",
-        "爱情片",
-        "科幻片",
-        "恐怖片",
-        "剧情片",
-        "战争片",
-        "国产剧",
-        "香港剧",
-        "韩国剧",
-        "欧美剧",
-        "记录片",
-        "台湾剧",
-        "日本剧",
-        "海外剧",
-        "泰国剧",
-        "大陆综艺",
-        "港台综艺",
-        "日韩综艺",
-        "欧美综艺",
-        "国产动漫",
-        "日韩动漫",
-        "欧美动漫",
-        "港台动漫",
-        "海外动漫",
-        "电影解说",
-        "体育",
-        "足球",
-        "篮球",
-        "网球",
-        "斯诺克",
-        "预告片",
-        "短剧",
-        "动画片",
-        "AI漫剧"
-      ]
     }
   ],
   "parses": [
-    {
-      "name": "QQTV-千易",
-      "type": 1,
-      "url": "http://8.134.205.252:39466/ceshi/qianyi.php?key=rkd&url=",
-      "ext": {
-        "flag": [
-          "qq",
-          "bilibili",
-          "youku"
-        ],
-        "header": {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          "Referer": "https://v.qq.com/"
-        }
-      }
-    },
-    {
-      "name": "QQTV-ZQ",
-      "type": 1,
-      "url": "http://zq0143yimmi.xian.zxtongshuo.cn/qq.php?url=",
-      "ext": {
-        "flag": "qq",
-        "header": {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          "Referer": "https://v.qq.com/"
-        }
-      }
-    },
-    {
-      "name": "腾讯4K-JX4K",
-      "type": 1,
-      "url": "https://jx4k.fuyingapi.top/api/?key=f9ecd007748997c6a81a83c425e9448a&url=",
-      "ext": {
-        "flag": [
-          "qq",
-          "qiyi",
-          "youku",
-          "bilibili"
-        ],
-        "header": {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          "Referer": "https://v.qq.com/"
-        }
-      }
-    },
     {
       "name": "测试解析00",
       "type": 1,
@@ -4731,16 +4314,72 @@
   ],
   "lives": [
     {
-      "name": "IPTV-API",
+      "name": "广东IPTV",
       "type": 0,
-      "url": "https://guovin.github.io/iptv-api/ipv4.m3u",
+      "url": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/广东IPTV组播.txt",
+      "epg": "http://epg.51zmt.top:8000/api/diyp/?ch={name}&date={date}"
+    },
+    {
+      "name": "极限IPTV",
+      "type": 0,
+      "url": "https://chuxinya.top/f/OMpoFv/CRR.txt"
+    },
+    {
+      "name": "彩虹",
+      "type": 0,
+      "url": "https://chuxinya.top/f/2xxgH8/cr.txt",
+      "playerType": 1,
+      "epg": "https://diyp8.112114.xyz/?ch={name}&date={date}",
+      "logo": "https://epg.112114.xyz/logo/{name}.png",
+      "ua": "okhttp/3.15"
+    },
+    {
+      "name": "切换直播源(1)",
+      "type": 0,
+      "url": "https://gh.927223.xyz/https://raw.githubusercontent.com/Kimentanm/aptv/master/m3u/iptv.m3u",
       "playerType": 2
     },
     {
-      "name": "Kimentanm",
+      "name": "切换直播源(2)",
       "type": 0,
-      "url": "https://raw.githubusercontent.com/Kimentanm/aptv/refs/heads/master/m3u/iptv.m3u",
+      "url": "https://gh.927223.xyz/https://raw.githubusercontent.com/develop202/migu_video/refs/heads/main/interface.txt",
+      "playerType": 2,
+      "epg": "http://diyp5.112114.xyz/?ch={name}&date={date}",
+      "logo": "https://epg.112114.xyz/logo/{name}.png"
+    },
+    {
+      "name": "范明明（需开启V6网络）",
+      "type": 0,
+      "url": "https://nos.netease.com/ysf/3d75a78a0fc7ede372c03598d6d10367.m3u",
       "playerType": 2
+    },
+    {
+      "name": "虎牙一起看",
+      "type": 0,
+      "url": "https://sub.ottiptv.cc/huyayqk.m3u",
+      "playerType": 2,
+      "ua": "okHttp/Mod-1.5.0.0"
+    },
+    {
+      "name": "斗鱼一起看",
+      "type": 0,
+      "url": "https://sub.ottiptv.cc/douyuyqk.m3u",
+      "playerType": 2,
+      "ua": "okHttp/Mod-1.5.0.0"
+    },
+    {
+      "name": "B站直播",
+      "type": 0,
+      "url": "https://sub.ottiptv.cc/bililive.m3u",
+      "playerType": 2,
+      "ua": "okHttp/Mod-1.5.0.0"
+    },
+    {
+      "name": "YY轮播",
+      "type": 0,
+      "url": "https://sub.ottiptv.cc/yylunbo.m3u",
+      "playerType": 2,
+      "ua": "okHttp/Mod-1.5.0.0"
     }
   ],
   "doh": [
@@ -4853,6 +4492,32 @@
       "ips": [
         "101.226.4.6",
         "218.30.118.6"
+      ]
+    },
+    {
+      "name": "阿里",
+      "url": "https://dns.alidns.com/dns-query",
+      "ips": [
+        "223.5.5.5",
+        "223.6.6.6",
+        "2400:3200::1"
+      ]
+    },
+    {
+      "name": "腾讯",
+      "url": "https://doh.pub/dns-query",
+      "ips": [
+        "119.29.29.29",
+        "119.28.28.28",
+        "2402:4e00::"
+      ]
+    },
+    {
+      "name": "Google",
+      "url": "https://dns.google/dns-query",
+      "ips": [
+        "8.8.8.8",
+        "8.8.4.4"
       ]
     },
     {
@@ -5057,6 +4722,106 @@
       ]
     },
     {
+      "name": "暴风",
+      "regex": [
+        "#EXTINF.*?\\s+.*?adjump.*?\\.ts"
+      ]
+    },
+    {
+      "name": "量子",
+      "regex": [
+        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:7\\.166667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
+        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:4\\.066667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
+        "17.19"
+      ]
+    },
+    {
+      "name": "非凡",
+      "regex": [
+        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:6\\.400000,[\\s\\S]*?#EXT-X-DISCONTINUITY",
+        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:6\\.666667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
+        "#EXTINF.*?\\s+.*?1171(057).*?\\.ts",
+        "#EXTINF.*?\\s+.*?6d7b(077).*?\\.ts",
+        "#EXTINF.*?\\s+.*?6718a(403).*?\\.ts",
+        "17.99",
+        "14.45"
+      ]
+    },
+    {
+      "name": "索尼",
+      "regex": [
+        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:1\\.000000,[\\s\\S]*?#EXT-X-DISCONTINUITY",
+        "#EXTINF.*?\\s+.*?p1ayer.*?\\.ts",
+        "#EXTINF.*?\\s+.*?\\/video\\/original.*?\\.ts"
+      ]
+    },
+    {
+      "name": "快看",
+      "regex": [
+        "#EXT-X-KEY:METHOD=NONE\\r*\\n*#EXTINF:5,[\\s\\S]*?#EXT-X-DISCONTINUITY",
+        "#EXT-X-KEY:METHOD=NONE\\r*\\n*#EXTINF:2\\.4,[\\s\\S]*?#EXT-X-DISCONTINUITY",
+        "#EXT-X-KEY:METHOD=NONE\\r*\\n*#EXTINF:1\\.467,[\\s\\S]*?#EXT-X-DISCONTINUITY"
+      ]
+    },
+    {
+      "regex": [
+        "playwm/?video_id="
+      ],
+      "host": "www.iesdouyin.com"
+    },
+    {
+      "regex": [
+        "getm3u8?url=http"
+      ],
+      "host": "www.ysgc.vip"
+    },
+    {
+      "regex": [
+        "playwm/?video_id="
+      ],
+      "host": "v.douyin.com"
+    },
+    {
+      "regex": [
+        ".m3u8"
+      ],
+      "host": "dyxs20.com"
+    },
+    {
+      "regex": [
+        "cdn-tos",
+        "obj/tos-cn"
+      ],
+      "host": "www.agemys.cc"
+    },
+    {
+      "regex": [
+        "default.365yg.com"
+      ],
+      "host": "*"
+    },
+    {
+      "regex": [
+        "qianpailive.com",
+        "vid="
+      ],
+      "host": "www.sharenice.net"
+    },
+    {
+      "regex": [
+        "douyin.com/aweme",
+        "video_id="
+      ],
+      "host": "*"
+    },
+    {
+      "regex": [
+        "huoshan.com",
+        "/item/video/"
+      ],
+      "host": "*"
+    },
+    {
       "regex": [
         "http((?!http).){12,}?\\.(m3u8|mp4|flv|avi|mkv|rm|wmv|mpg|m4a)\\?.*"
       ],
@@ -5067,6 +4832,55 @@
         "http((?!http).){12,}\\.(m3u8|mp4|flv|avi|mkv|rm|wmv|mpg|m4a)"
       ],
       "host": "*"
+    },
+    {
+      "name": "智家：智能AI已过滤广告🥨欢迎继续收看节目",
+      "disable": [
+        "aliyuncs.com",
+        "olemovienews.com",
+        "ninjia.online",
+        "vdtuzv.com",
+        "json.icu",
+        "/asp/hls/",
+        "huya.com",
+        "zsyzcy.cn",
+        "/nby/",
+        "yjys.me",
+        "122.228.8.29:4433/Cache",
+        "huohua",
+        "cdn.json.icu"
+      ],
+      "rules": [
+        {
+          "regexp": "AI"
+        }
+      ],
+      "toLog": 0
+    },
+    {
+      "name": "智家：智能AI已过滤广告🥨欢迎继续收看节目",
+      "disable": [
+        "aliyuncs.com",
+        "TVOD"
+      ],
+      "rules": [
+        {
+          "regexp": "AI2"
+        }
+      ],
+      "toLog": 0
+    },
+    {
+      "name": "DY嗅探",
+      "regex": [
+        "is_play_url="
+      ]
+    },
+    {
+      "name": "农民嗅探",
+      "regex": [
+        "video/tos/cn"
+      ]
     },
     {
       "name": "ofiii",
@@ -5137,13 +4951,6 @@
     },
     {
       "regex": [
-        "cdn-tos",
-        "obj/tos-cn"
-      ],
-      "host": "www.agemys.cc"
-    },
-    {
-      "regex": [
         "https://hd.ijycnd.com/play",
         "index.m3u8"
       ],
@@ -5168,148 +4975,6 @@
       "name": "毛驢",
       "script": [
         "document.getElementsByClassName('swal-button swal-button--confirm')[0].click()"
-      ]
-    },
-    {
-      "name": "暴风",
-      "regex": [
-        "#EXTINF.*?\\s+.*?adjump.*?\\.ts"
-      ]
-    },
-    {
-      "name": "量子",
-      "regex": [
-        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:7\\.166667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
-        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:4\\.066667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
-        "17.19"
-      ]
-    },
-    {
-      "name": "非凡",
-      "regex": [
-        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:6\\.400000,[\\s\\S]*?#EXT-X-DISCONTINUITY",
-        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:6\\.666667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
-        "#EXTINF.*?\\s+.*?1171(057).*?\\.ts",
-        "#EXTINF.*?\\s+.*?6d7b(077).*?\\.ts",
-        "#EXTINF.*?\\s+.*?6718a(403).*?\\.ts",
-        "17.99",
-        "14.45"
-      ]
-    },
-    {
-      "name": "索尼",
-      "regex": [
-        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:1\\.000000,[\\s\\S]*?#EXT-X-DISCONTINUITY",
-        "#EXTINF.*?\\s+.*?p1ayer.*?\\.ts",
-        "#EXTINF.*?\\s+.*?\\/video\\/original.*?\\.ts"
-      ]
-    },
-    {
-      "name": "快看",
-      "regex": [
-        "#EXT-X-KEY:METHOD=NONE\\r*\\n*#EXTINF:5,[\\s\\S]*?#EXT-X-DISCONTINUITY",
-        "#EXT-X-KEY:METHOD=NONE\\r*\\n*#EXTINF:2\\.4,[\\s\\S]*?#EXT-X-DISCONTINUITY",
-        "#EXT-X-KEY:METHOD=NONE\\r*\\n*#EXTINF:1\\.467,[\\s\\S]*?#EXT-X-DISCONTINUITY"
-      ]
-    },
-    {
-      "regex": [
-        "playwm/?video_id="
-      ],
-      "host": "www.iesdouyin.com"
-    },
-    {
-      "regex": [
-        "getm3u8?url=http"
-      ],
-      "host": "www.ysgc.vip"
-    },
-    {
-      "regex": [
-        "playwm/?video_id="
-      ],
-      "host": "v.douyin.com"
-    },
-    {
-      "regex": [
-        ".m3u8"
-      ],
-      "host": "dyxs20.com"
-    },
-    {
-      "regex": [
-        "default.365yg.com"
-      ],
-      "host": "*"
-    },
-    {
-      "regex": [
-        "qianpailive.com",
-        "vid="
-      ],
-      "host": "www.sharenice.net"
-    },
-    {
-      "regex": [
-        "douyin.com/aweme",
-        "video_id="
-      ],
-      "host": "*"
-    },
-    {
-      "regex": [
-        "huoshan.com",
-        "/item/video/"
-      ],
-      "host": "*"
-    },
-    {
-      "name": "智家：智能AI已过滤广告🥨欢迎继续收看节目",
-      "disable": [
-        "aliyuncs.com",
-        "olemovienews.com",
-        "ninjia.online",
-        "vdtuzv.com",
-        "json.icu",
-        "/asp/hls/",
-        "huya.com",
-        "zsyzcy.cn",
-        "/nby/",
-        "yjys.me",
-        "122.228.8.29:4433/Cache",
-        "huohua",
-        "cdn.json.icu"
-      ],
-      "rules": [
-        {
-          "regexp": "AI"
-        }
-      ],
-      "toLog": 0
-    },
-    {
-      "name": "智家：智能AI已过滤广告🥨欢迎继续收看节目",
-      "disable": [
-        "aliyuncs.com",
-        "TVOD"
-      ],
-      "rules": [
-        {
-          "regexp": "AI2"
-        }
-      ],
-      "toLog": 0
-    },
-    {
-      "name": "DY嗅探",
-      "regex": [
-        "is_play_url="
-      ]
-    },
-    {
-      "name": "农民嗅探",
-      "regex": [
-        "video/tos/cn"
       ]
     },
     {
@@ -5475,6 +5140,12 @@
       ]
     },
     {
+      "name": "毛驴点击",
+      "script": [
+        "document.getElementsByClassName('swal-button--confirm')[0].click()"
+      ]
+    },
+    {
       "name": "wp",
       "regex": [
         "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:20.840000,[\\s\\S]*?#EXT-X-DISCONTINUITY",
@@ -5526,12 +5197,6 @@
       "regex": [
         "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:3,[\\s\\S]*?#EXT-X-DISCONTINUITY",
         "#EXTINF.*?\\s+.*?1o.*?\\.ts\\s+"
-      ]
-    },
-    {
-      "name": "毛驴点击",
-      "script": [
-        "document.getElementsByClassName('swal-button--confirm')[0].click()"
       ]
     },
     {
@@ -5625,13 +5290,6 @@
       ]
     },
     {
-      "name": "非凡广告",
-      "regex": [
-        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:6.666667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
-        "#EXTINF.*?\\s+.*?1o.*?\\.ts\\s+"
-      ]
-    },
-    {
       "name": "暴风廣告",
       "regex": [
         "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:3,[\\s\\S]*?#EXT-X-DISCONTINUITY"
@@ -5646,6 +5304,13 @@
     },
     {
       "name": "非凡廣告",
+      "regex": [
+        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:6.666667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
+        "#EXTINF.*?\\s+.*?1o.*?\\.ts\\s+"
+      ]
+    },
+    {
+      "name": "非凡广告",
       "regex": [
         "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:6.666667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
         "#EXTINF.*?\\s+.*?1o.*?\\.ts\\s+"
@@ -5808,33 +5473,44 @@
   ],
   "flags": [
     "youku",
+    "优酷",
     "qq",
+    "腾讯",
     "iqiyi",
     "qiyi",
-    "letv",
-    "sohu",
-    "tudou",
-    "pptv",
-    "mgtv",
-    "leshi",
-    "imgo",
-    "bilibili",
-    "PPTV",
-    "migu",
-    "wasu",
-    "renrenmi",
-    "优酷",
-    "腾讯",
     "奇艺",
     "爱奇艺",
     "m1905",
     "xigua",
+    "letv",
+    "leshi",
     "乐视",
+    "sohu",
     "搜狐",
+    "tudou",
+    "pptv",
+    "mgtv",
     "芒果",
+    "imgo",
     "芒果TV",
+    "bilibili",
     "哔哩",
     "哔哩哔哩",
+    "wasu",
+    "renrenmi",
+    "PPTV",
+    "migu",
+    "优 酷",
+    "优酷视频",
+    "腾 讯",
+    "腾讯视频",
+    "爱 奇 艺",
+    "乐 视",
+    "搜 狐",
+    "搜狐视频",
+    "芒 果 T V",
+    "哔 哩",
+    "哔 哩 哔 哩",
     "QQ",
     "ltnb",
     "rx",
@@ -5854,9 +5530,7 @@
     "xmm",
     "funshion",
     "西瓜视频",
-    "腾讯视频",
     "奇艺视频",
-    "优酷视频",
     "芒果视频",
     "乐视视频",
     "FY",
@@ -5864,15 +5538,6 @@
     "FeiYun",
     "feiyun",
     "飞云",
-    "优 酷",
-    "腾 讯",
-    "爱 奇 艺",
-    "乐 视",
-    "搜 狐",
-    "搜狐视频",
-    "芒 果 T V",
-    "哔 哩",
-    "哔 哩 哔 哩",
     "SPA",
     "YuMi-vip",
     "tucheng",

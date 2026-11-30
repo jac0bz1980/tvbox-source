@@ -14,11 +14,49 @@
       "filterable": 0
     },
     {
-      "key": "DongP",
-      "api": "https://raw.githubusercontent.com/hogo18/box/refs/heads/main/py/懂片.py",
+      "key": "py_duoduo",
+      "api": "https://clun.top/py/duoduo.py",
       "type": 3,
-      "name": "懂片秒播(py)",
-      "searchable": 1
+      "name": "多多影视[py]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1
+    },
+    {
+      "key": "wzxxcz_32676b0d47ec",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/综/看客TV.py",
+      "type": 3,
+      "name": "看客TV"
+    },
+    {
+      "key": "py_bubuzhuiju",
+      "api": "https://clun.top/py/bubuzhuiju.py",
+      "type": 3,
+      "name": "布布追剧[py]",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    },
+    {
+      "key": "布布追剧",
+      "api": "https://clun.top/py/bubuzhuiju.py",
+      "type": 3,
+      "name": "布布追剧",
+      "searchable": 1,
+      "quickSearch": 1,
+      "changeable": 1
+    },
+    {
+      "key": "wzxxcz_1f4d051b258c",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/懂片.py",
+      "type": 3,
+      "name": "懂片"
+    },
+    {
+      "key": "py_pynew073duoduoyingsh",
+      "api": "https://cdn.jsdelivr.net/gh/zxsla/pyjuhe@main/py_pynew073duoduoyingsh.py",
+      "type": 3,
+      "name": "🎬影视｜py_new_073_多多影视"
     },
     {
       "key": "Emby4K",
@@ -29,6 +67,12 @@
       "quickSearch": 1
     },
     {
+      "key": "wzxxcz_d409b3bd01ea",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/dd.py",
+      "type": 3,
+      "name": "dd"
+    },
+    {
       "key": "苹果APP",
       "api": "https://raw.githubusercontent.com/hogo18/box/refs/heads/main/py/苹果.py",
       "type": 3,
@@ -36,70 +80,13 @@
       "searchable": 1
     },
     {
-      "key": "wzxxcz_1f4d051b258c",
-      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/懂片.py",
+      "key": "wzxxcz_bbed5965d583",
+      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/多多影视.py",
       "type": 3,
-      "name": "懂片"
-    },
-    {
-      "key": "wzxxcz_fdf9a3930b9b",
-      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/分享者小苹果.py",
-      "type": 3,
-      "name": "分享者小苹果"
-    },
-    {
-      "key": "wzxxcz_d409b3bd01ea",
-      "api": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/脚本/dd.py",
-      "type": 3,
-      "name": "dd"
+      "name": "多多影视"
     }
   ],
   "parses": [
-    {
-      "name": "QQTV-千易",
-      "type": 1,
-      "url": "http://8.134.205.252:39466/ceshi/qianyi.php?key=rkd&url=",
-      "ext": {
-        "flag": [
-          "qq",
-          "bilibili",
-          "youku"
-        ],
-        "header": {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          "Referer": "https://v.qq.com/"
-        }
-      }
-    },
-    {
-      "name": "QQTV-ZQ",
-      "type": 1,
-      "url": "http://zq0143yimmi.xian.zxtongshuo.cn/qq.php?url=",
-      "ext": {
-        "flag": "qq",
-        "header": {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          "Referer": "https://v.qq.com/"
-        }
-      }
-    },
-    {
-      "name": "腾讯4K-JX4K",
-      "type": 1,
-      "url": "https://jx4k.fuyingapi.top/api/?key=f9ecd007748997c6a81a83c425e9448a&url=",
-      "ext": {
-        "flag": [
-          "qq",
-          "qiyi",
-          "youku",
-          "bilibili"
-        ],
-        "header": {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-          "Referer": "https://v.qq.com/"
-        }
-      }
-    },
     {
       "name": "测试解析00",
       "type": 1,
@@ -108,16 +95,72 @@
   ],
   "lives": [
     {
-      "name": "IPTV-API",
+      "name": "广东IPTV",
       "type": 0,
-      "url": "https://guovin.github.io/iptv-api/ipv4.m3u",
+      "url": "https://raw.githubusercontent.com/dxyc0922/Tvbox4.x_api/refs/heads/main/广东IPTV组播.txt",
+      "epg": "http://epg.51zmt.top:8000/api/diyp/?ch={name}&date={date}"
+    },
+    {
+      "name": "极限IPTV",
+      "type": 0,
+      "url": "https://chuxinya.top/f/OMpoFv/CRR.txt"
+    },
+    {
+      "name": "彩虹",
+      "type": 0,
+      "url": "https://chuxinya.top/f/2xxgH8/cr.txt",
+      "playerType": 1,
+      "epg": "https://diyp8.112114.xyz/?ch={name}&date={date}",
+      "logo": "https://epg.112114.xyz/logo/{name}.png",
+      "ua": "okhttp/3.15"
+    },
+    {
+      "name": "切换直播源(1)",
+      "type": 0,
+      "url": "https://gh.927223.xyz/https://raw.githubusercontent.com/Kimentanm/aptv/master/m3u/iptv.m3u",
       "playerType": 2
     },
     {
-      "name": "Kimentanm",
+      "name": "切换直播源(2)",
       "type": 0,
-      "url": "https://raw.githubusercontent.com/Kimentanm/aptv/refs/heads/master/m3u/iptv.m3u",
+      "url": "https://gh.927223.xyz/https://raw.githubusercontent.com/develop202/migu_video/refs/heads/main/interface.txt",
+      "playerType": 2,
+      "epg": "http://diyp5.112114.xyz/?ch={name}&date={date}",
+      "logo": "https://epg.112114.xyz/logo/{name}.png"
+    },
+    {
+      "name": "范明明（需开启V6网络）",
+      "type": 0,
+      "url": "https://nos.netease.com/ysf/3d75a78a0fc7ede372c03598d6d10367.m3u",
       "playerType": 2
+    },
+    {
+      "name": "虎牙一起看",
+      "type": 0,
+      "url": "https://sub.ottiptv.cc/huyayqk.m3u",
+      "playerType": 2,
+      "ua": "okHttp/Mod-1.5.0.0"
+    },
+    {
+      "name": "斗鱼一起看",
+      "type": 0,
+      "url": "https://sub.ottiptv.cc/douyuyqk.m3u",
+      "playerType": 2,
+      "ua": "okHttp/Mod-1.5.0.0"
+    },
+    {
+      "name": "B站直播",
+      "type": 0,
+      "url": "https://sub.ottiptv.cc/bililive.m3u",
+      "playerType": 2,
+      "ua": "okHttp/Mod-1.5.0.0"
+    },
+    {
+      "name": "YY轮播",
+      "type": 0,
+      "url": "https://sub.ottiptv.cc/yylunbo.m3u",
+      "playerType": 2,
+      "ua": "okHttp/Mod-1.5.0.0"
     }
   ],
   "doh": [
@@ -230,6 +273,32 @@
       "ips": [
         "101.226.4.6",
         "218.30.118.6"
+      ]
+    },
+    {
+      "name": "阿里",
+      "url": "https://dns.alidns.com/dns-query",
+      "ips": [
+        "223.5.5.5",
+        "223.6.6.6",
+        "2400:3200::1"
+      ]
+    },
+    {
+      "name": "腾讯",
+      "url": "https://doh.pub/dns-query",
+      "ips": [
+        "119.29.29.29",
+        "119.28.28.28",
+        "2402:4e00::"
+      ]
+    },
+    {
+      "name": "Google",
+      "url": "https://dns.google/dns-query",
+      "ips": [
+        "8.8.8.8",
+        "8.8.4.4"
       ]
     },
     {
@@ -434,6 +503,106 @@
       ]
     },
     {
+      "name": "暴风",
+      "regex": [
+        "#EXTINF.*?\\s+.*?adjump.*?\\.ts"
+      ]
+    },
+    {
+      "name": "量子",
+      "regex": [
+        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:7\\.166667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
+        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:4\\.066667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
+        "17.19"
+      ]
+    },
+    {
+      "name": "非凡",
+      "regex": [
+        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:6\\.400000,[\\s\\S]*?#EXT-X-DISCONTINUITY",
+        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:6\\.666667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
+        "#EXTINF.*?\\s+.*?1171(057).*?\\.ts",
+        "#EXTINF.*?\\s+.*?6d7b(077).*?\\.ts",
+        "#EXTINF.*?\\s+.*?6718a(403).*?\\.ts",
+        "17.99",
+        "14.45"
+      ]
+    },
+    {
+      "name": "索尼",
+      "regex": [
+        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:1\\.000000,[\\s\\S]*?#EXT-X-DISCONTINUITY",
+        "#EXTINF.*?\\s+.*?p1ayer.*?\\.ts",
+        "#EXTINF.*?\\s+.*?\\/video\\/original.*?\\.ts"
+      ]
+    },
+    {
+      "name": "快看",
+      "regex": [
+        "#EXT-X-KEY:METHOD=NONE\\r*\\n*#EXTINF:5,[\\s\\S]*?#EXT-X-DISCONTINUITY",
+        "#EXT-X-KEY:METHOD=NONE\\r*\\n*#EXTINF:2\\.4,[\\s\\S]*?#EXT-X-DISCONTINUITY",
+        "#EXT-X-KEY:METHOD=NONE\\r*\\n*#EXTINF:1\\.467,[\\s\\S]*?#EXT-X-DISCONTINUITY"
+      ]
+    },
+    {
+      "regex": [
+        "playwm/?video_id="
+      ],
+      "host": "www.iesdouyin.com"
+    },
+    {
+      "regex": [
+        "getm3u8?url=http"
+      ],
+      "host": "www.ysgc.vip"
+    },
+    {
+      "regex": [
+        "playwm/?video_id="
+      ],
+      "host": "v.douyin.com"
+    },
+    {
+      "regex": [
+        ".m3u8"
+      ],
+      "host": "dyxs20.com"
+    },
+    {
+      "regex": [
+        "cdn-tos",
+        "obj/tos-cn"
+      ],
+      "host": "www.agemys.cc"
+    },
+    {
+      "regex": [
+        "default.365yg.com"
+      ],
+      "host": "*"
+    },
+    {
+      "regex": [
+        "qianpailive.com",
+        "vid="
+      ],
+      "host": "www.sharenice.net"
+    },
+    {
+      "regex": [
+        "douyin.com/aweme",
+        "video_id="
+      ],
+      "host": "*"
+    },
+    {
+      "regex": [
+        "huoshan.com",
+        "/item/video/"
+      ],
+      "host": "*"
+    },
+    {
       "regex": [
         "http((?!http).){12,}?\\.(m3u8|mp4|flv|avi|mkv|rm|wmv|mpg|m4a)\\?.*"
       ],
@@ -444,6 +613,55 @@
         "http((?!http).){12,}\\.(m3u8|mp4|flv|avi|mkv|rm|wmv|mpg|m4a)"
       ],
       "host": "*"
+    },
+    {
+      "name": "智家：智能AI已过滤广告🥨欢迎继续收看节目",
+      "disable": [
+        "aliyuncs.com",
+        "olemovienews.com",
+        "ninjia.online",
+        "vdtuzv.com",
+        "json.icu",
+        "/asp/hls/",
+        "huya.com",
+        "zsyzcy.cn",
+        "/nby/",
+        "yjys.me",
+        "122.228.8.29:4433/Cache",
+        "huohua",
+        "cdn.json.icu"
+      ],
+      "rules": [
+        {
+          "regexp": "AI"
+        }
+      ],
+      "toLog": 0
+    },
+    {
+      "name": "智家：智能AI已过滤广告🥨欢迎继续收看节目",
+      "disable": [
+        "aliyuncs.com",
+        "TVOD"
+      ],
+      "rules": [
+        {
+          "regexp": "AI2"
+        }
+      ],
+      "toLog": 0
+    },
+    {
+      "name": "DY嗅探",
+      "regex": [
+        "is_play_url="
+      ]
+    },
+    {
+      "name": "农民嗅探",
+      "regex": [
+        "video/tos/cn"
+      ]
     },
     {
       "name": "ofiii",
@@ -514,13 +732,6 @@
     },
     {
       "regex": [
-        "cdn-tos",
-        "obj/tos-cn"
-      ],
-      "host": "www.agemys.cc"
-    },
-    {
-      "regex": [
         "https://hd.ijycnd.com/play",
         "index.m3u8"
       ],
@@ -545,148 +756,6 @@
       "name": "毛驢",
       "script": [
         "document.getElementsByClassName('swal-button swal-button--confirm')[0].click()"
-      ]
-    },
-    {
-      "name": "暴风",
-      "regex": [
-        "#EXTINF.*?\\s+.*?adjump.*?\\.ts"
-      ]
-    },
-    {
-      "name": "量子",
-      "regex": [
-        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:7\\.166667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
-        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:4\\.066667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
-        "17.19"
-      ]
-    },
-    {
-      "name": "非凡",
-      "regex": [
-        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:6\\.400000,[\\s\\S]*?#EXT-X-DISCONTINUITY",
-        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:6\\.666667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
-        "#EXTINF.*?\\s+.*?1171(057).*?\\.ts",
-        "#EXTINF.*?\\s+.*?6d7b(077).*?\\.ts",
-        "#EXTINF.*?\\s+.*?6718a(403).*?\\.ts",
-        "17.99",
-        "14.45"
-      ]
-    },
-    {
-      "name": "索尼",
-      "regex": [
-        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:1\\.000000,[\\s\\S]*?#EXT-X-DISCONTINUITY",
-        "#EXTINF.*?\\s+.*?p1ayer.*?\\.ts",
-        "#EXTINF.*?\\s+.*?\\/video\\/original.*?\\.ts"
-      ]
-    },
-    {
-      "name": "快看",
-      "regex": [
-        "#EXT-X-KEY:METHOD=NONE\\r*\\n*#EXTINF:5,[\\s\\S]*?#EXT-X-DISCONTINUITY",
-        "#EXT-X-KEY:METHOD=NONE\\r*\\n*#EXTINF:2\\.4,[\\s\\S]*?#EXT-X-DISCONTINUITY",
-        "#EXT-X-KEY:METHOD=NONE\\r*\\n*#EXTINF:1\\.467,[\\s\\S]*?#EXT-X-DISCONTINUITY"
-      ]
-    },
-    {
-      "regex": [
-        "playwm/?video_id="
-      ],
-      "host": "www.iesdouyin.com"
-    },
-    {
-      "regex": [
-        "getm3u8?url=http"
-      ],
-      "host": "www.ysgc.vip"
-    },
-    {
-      "regex": [
-        "playwm/?video_id="
-      ],
-      "host": "v.douyin.com"
-    },
-    {
-      "regex": [
-        ".m3u8"
-      ],
-      "host": "dyxs20.com"
-    },
-    {
-      "regex": [
-        "default.365yg.com"
-      ],
-      "host": "*"
-    },
-    {
-      "regex": [
-        "qianpailive.com",
-        "vid="
-      ],
-      "host": "www.sharenice.net"
-    },
-    {
-      "regex": [
-        "douyin.com/aweme",
-        "video_id="
-      ],
-      "host": "*"
-    },
-    {
-      "regex": [
-        "huoshan.com",
-        "/item/video/"
-      ],
-      "host": "*"
-    },
-    {
-      "name": "智家：智能AI已过滤广告🥨欢迎继续收看节目",
-      "disable": [
-        "aliyuncs.com",
-        "olemovienews.com",
-        "ninjia.online",
-        "vdtuzv.com",
-        "json.icu",
-        "/asp/hls/",
-        "huya.com",
-        "zsyzcy.cn",
-        "/nby/",
-        "yjys.me",
-        "122.228.8.29:4433/Cache",
-        "huohua",
-        "cdn.json.icu"
-      ],
-      "rules": [
-        {
-          "regexp": "AI"
-        }
-      ],
-      "toLog": 0
-    },
-    {
-      "name": "智家：智能AI已过滤广告🥨欢迎继续收看节目",
-      "disable": [
-        "aliyuncs.com",
-        "TVOD"
-      ],
-      "rules": [
-        {
-          "regexp": "AI2"
-        }
-      ],
-      "toLog": 0
-    },
-    {
-      "name": "DY嗅探",
-      "regex": [
-        "is_play_url="
-      ]
-    },
-    {
-      "name": "农民嗅探",
-      "regex": [
-        "video/tos/cn"
       ]
     },
     {
@@ -852,6 +921,12 @@
       ]
     },
     {
+      "name": "毛驴点击",
+      "script": [
+        "document.getElementsByClassName('swal-button--confirm')[0].click()"
+      ]
+    },
+    {
       "name": "wp",
       "regex": [
         "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:20.840000,[\\s\\S]*?#EXT-X-DISCONTINUITY",
@@ -903,12 +978,6 @@
       "regex": [
         "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:3,[\\s\\S]*?#EXT-X-DISCONTINUITY",
         "#EXTINF.*?\\s+.*?1o.*?\\.ts\\s+"
-      ]
-    },
-    {
-      "name": "毛驴点击",
-      "script": [
-        "document.getElementsByClassName('swal-button--confirm')[0].click()"
       ]
     },
     {
@@ -1002,13 +1071,6 @@
       ]
     },
     {
-      "name": "非凡广告",
-      "regex": [
-        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:6.666667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
-        "#EXTINF.*?\\s+.*?1o.*?\\.ts\\s+"
-      ]
-    },
-    {
       "name": "暴风廣告",
       "regex": [
         "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:3,[\\s\\S]*?#EXT-X-DISCONTINUITY"
@@ -1023,6 +1085,13 @@
     },
     {
       "name": "非凡廣告",
+      "regex": [
+        "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:6.666667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
+        "#EXTINF.*?\\s+.*?1o.*?\\.ts\\s+"
+      ]
+    },
+    {
+      "name": "非凡广告",
       "regex": [
         "#EXT-X-DISCONTINUITY\\r*\\n*#EXTINF:6.666667,[\\s\\S]*?#EXT-X-DISCONTINUITY",
         "#EXTINF.*?\\s+.*?1o.*?\\.ts\\s+"
@@ -1185,33 +1254,44 @@
   ],
   "flags": [
     "youku",
+    "优酷",
     "qq",
+    "腾讯",
     "iqiyi",
     "qiyi",
-    "letv",
-    "sohu",
-    "tudou",
-    "pptv",
-    "mgtv",
-    "leshi",
-    "imgo",
-    "bilibili",
-    "PPTV",
-    "migu",
-    "wasu",
-    "renrenmi",
-    "优酷",
-    "腾讯",
     "奇艺",
     "爱奇艺",
     "m1905",
     "xigua",
+    "letv",
+    "leshi",
     "乐视",
+    "sohu",
     "搜狐",
+    "tudou",
+    "pptv",
+    "mgtv",
     "芒果",
+    "imgo",
     "芒果TV",
+    "bilibili",
     "哔哩",
     "哔哩哔哩",
+    "wasu",
+    "renrenmi",
+    "PPTV",
+    "migu",
+    "优 酷",
+    "优酷视频",
+    "腾 讯",
+    "腾讯视频",
+    "爱 奇 艺",
+    "乐 视",
+    "搜 狐",
+    "搜狐视频",
+    "芒 果 T V",
+    "哔 哩",
+    "哔 哩 哔 哩",
     "QQ",
     "ltnb",
     "rx",
@@ -1231,9 +1311,7 @@
     "xmm",
     "funshion",
     "西瓜视频",
-    "腾讯视频",
     "奇艺视频",
-    "优酷视频",
     "芒果视频",
     "乐视视频",
     "FY",
@@ -1241,15 +1319,6 @@
     "FeiYun",
     "feiyun",
     "飞云",
-    "优 酷",
-    "腾 讯",
-    "爱 奇 艺",
-    "乐 视",
-    "搜 狐",
-    "搜狐视频",
-    "芒 果 T V",
-    "哔 哩",
-    "哔 哩 哔 哩",
     "SPA",
     "YuMi-vip",
     "tucheng",
