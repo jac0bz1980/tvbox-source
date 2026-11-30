@@ -3,7 +3,7 @@ name: Run TVBox source (schedule)
 on:
   schedule:
     # GitHub cron 使用 UTC；03:00 / 15:00 Asia/Shanghai = 19:00 / 07:00 UTC
-    - cron: "0 19,7 * * *"
+    #- cron: "0 19,7 * * *"
   workflow_dispatch:
 
 permissions:
