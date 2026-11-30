@@ -35,7 +35,7 @@
       "TemplateFile": "",
       "probe_level": 700,
       "parses_num": 50,
-      "lives_num": 0,
+      "lives_num": 10,
       "Rename": true
     },
     {
@@ -51,7 +51,7 @@
       "TemplateFile": "",
       "probe_level": 700,
       "parses_num": 50,
-      "lives_num": 0,
+      "lives_num": 10,
       "Rename": true
     },
     {
@@ -68,7 +68,7 @@
       "probe_level": 700,
       "only_4k": true,
       "parses_num": 50,
-      "lives_num": 0,
+      "lives_num": 10,
       "Rename": false
     },
     {
@@ -81,7 +81,7 @@
       "TemplateFile": "",
       "probe_level": 700,
       "parses_num": 50,
-      "lives_num": 0,
+      "lives_num": 10,
       "Rename": false
     },
     {
@@ -94,7 +94,7 @@
       "TemplateFile": "",
       "probe_level": 700,
       "parses_num": 50,
-      "lives_num": 0,
+      "lives_num": 10,
       "Rename": false
     },
     {
@@ -108,7 +108,7 @@
       "probe_level": 700,
       "speed_min_kbps": 150,
       "parses_num": 50,
-      "lives_num": 0,
+      "lives_num": 10,
       "Rename": true
     },
     {
@@ -124,7 +124,7 @@
       "TemplateFile": "",
       "probe_level": 700,
       "parses_num": 50,
-      "lives_num": 0,
+      "lives_num": 10,
       "Rename": true
     }
   ]

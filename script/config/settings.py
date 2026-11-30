@@ -40,6 +40,7 @@ class AppSettings:
     # ---------- 第三层：视频直链测速 / 4K 线路探测 ----------
     video_thread_pool: int = 8         # 视频测速并发（ffprobe 进程数）
     video_sniff: bool = True           # 拿不到直链时是否做页面嗅探
+    video_only_cms: bool = True        # 第三层只对 probe_kind=cms 的站点测速
     video_sample_limit: int = 0        # 本轮最多测速站点数（0=不限）
     video_max_attempts: int = 2        # 单站最多尝试几条播放线路（首条失败再试下一条）
     enable_4k_probe: bool = True       # 是否对 probe_level>=700 站点做 4K 线路探测

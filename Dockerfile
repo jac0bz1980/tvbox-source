@@ -62,8 +62,8 @@ RUN mkdir -p /app/output/cache/spider_py_work \
              /app/output/spider/jar/cache \
              /app/output/spider/jar/ext \
              /app/output/tvbox /app/output/moontv \
-    && python -m compileall -q /app/script /app/base /app/docker \
-    && find /app/script /app/base /app/docker -name __pycache__ -type d -prune -exec rm -rf {} +
+    && python -m compileall -q /app/script /app/docker \
+    && find /app/script /app/docker -name __pycache__ -type d -prune -exec rm -rf {} +
 
 # 内置一份初始配置快照：容器启动时若挂载的 /app/config 为空，自动补齐
 RUN cp -a /app/config /app/config.default

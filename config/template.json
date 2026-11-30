@@ -14,24 +14,10 @@
 		"filterable": 0
   }
   ],
-  "parses": [
-  ],
-  "lives": [
-    {
-      "name": "IPTV-API",
-      "type": 0,
-      "url": "https://guovin.github.io/iptv-api/ipv4.m3u",
-      "playerType": 2
-    },
-    {
-      "name": "Kimentanm",
-      "type": 0,
-      "url": "https://raw.githubusercontent.com/Kimentanm/aptv/refs/heads/master/m3u/iptv.m3u",
-      "playerType": 2
-    }
-  ],
+  "parses": [],
+  "lives": [],
   "doh": [],
   "rules": [],
-  "flags" : [ "youku", "qq", "iqiyi", "qiyi", "letv", "sohu", "tudou", "pptv", "mgtv" ],
+  "flags" : [],
   "ads": []
 }
