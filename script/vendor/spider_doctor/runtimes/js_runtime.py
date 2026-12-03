@@ -1,12 +1,23 @@
-"""js 源运行时 —— 通过 Node.js 子进程驱动 quickjs 同构 runner。"""
+"""js 源运行时 —— 持久化 Node runner。
+
+与旧版“一次 flush 一个进程”不同：现在每个 JsRuntime 对应一个常驻 Node 进程，
+同一站点的 init 状态、模块级变量、cookie、local 都能跨 home/category/detail/play/search
+复用，行为更接近 FongMi 的 QuickJS 上下文。
+
+协议：stdin/stdout 每行一个 JSON-RPC 响应；进程在 stdin 关闭后退出。
+"""
 
 from __future__ import annotations
 
 import json
 import os
+import queue
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
+from collections import deque
 
 RUNNER = os.environ.get("SD_NODE_RUNNER") or os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "node_runner", "runner.mjs"
@@ -18,22 +29,22 @@ class JsRuntimeError(Exception):
 
 
 class JsRuntime:
-    """js 源运行时：把调用请求序列化传给 node_runner/runner.mjs（quickjs 同构桥）。
-
-    协议为「批量模式」：runner 启动后 readFileSync(0) 一次性读入全部请求（到 EOF），
-    逐条处理后逐行输出响应。因此 Python 侧必须一次写完全部请求再关闭 stdin，
-    然后逐行读取响应 —— 不能做交互式逐条 readline（会死锁在等待 EOF）。
-    """
+    """js 源运行时：一个站点一个常驻 Node 进程。"""
 
     def __init__(self, api: str, site_key: str, ext: str, timeout: float = 60.0):
         self.api = api
         self.site_key = site_key
         self.ext = ext or ""
-        self.timeout = timeout
+        self.timeout = max(1.0, float(timeout))
         self._proc: subprocess.Popen | None = None
+        self._stdout_q: queue.Queue = queue.Queue()
+        self._stderr_tail: deque[str] = deque(maxlen=200)
         self._seq = 0
-        self._pending: list[dict] = []   # 待发送请求（批量模式：先攒齐再一次写）
-        self._last_stderr: str = ""
+        self._closed = False
+        self._broken = False
+        self._lock = threading.Lock()
+        self._stdout_thread: threading.Thread | None = None
+        self._stderr_thread: threading.Thread | None = None
 
     @staticmethod
     def check_node() -> str:
@@ -46,109 +57,165 @@ class JsRuntime:
         node = self.check_node()
         env = dict(os.environ)
         env["SD_SITE_KEY"] = self.site_key
+        self._stdout_q = queue.Queue()
         self._proc = subprocess.Popen(  # noqa: S603
             [node, "--experimental-vm-modules", RUNNER],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, encoding="utf-8", env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            env=env,
+            bufsize=1,
         )
-        # 注意：不能在这里清 _seq/_pending —— _start 可能在 _flush_and_read 内被调用，此时 pending 已入队
+        self._stdout_thread = threading.Thread(
+            target=self._read_stdout, name="js-runtime-stdout", daemon=True
+        )
+        self._stderr_thread = threading.Thread(
+            target=self._read_stderr, name="js-runtime-stderr", daemon=True
+        )
+        self._stdout_thread.start()
+        self._stderr_thread.start()
 
-    def _enqueue(self, method: str, params: dict) -> int:
-        self._seq += 1
-        self._pending.append({"id": self._seq, "method": method, "params": params})
-        return self._seq
+    def _read_stdout(self) -> None:
+        proc = self._proc
+        if proc is None or proc.stdout is None:
+            self._stdout_q.put(None)
+            return
+        try:
+            for line in proc.stdout:
+                self._stdout_q.put(line)
+        finally:
+            self._stdout_q.put(None)
 
-    def _flush_and_read(self) -> dict[int, dict]:
-        """把 pending 请求一次性写入并关闭 stdin，然后收集全部响应。
+    def _read_stderr(self) -> None:
+        proc = self._proc
+        if proc is None or proc.stderr is None:
+            return
+        try:
+            for line in proc.stderr:
+                self._stderr_tail.append(line.rstrip("\r\n"))
+        except Exception:  # noqa: BLE001
+            pass
 
-        用 communicate(payload, timeout) 做一次原子往返：它负责写 stdin、关 stdin、
-        并行读 stdout/stderr，并在超时后强制回收子进程。不能用
-        `for line in proc.stdout` 手写循环 —— 那种读法在 Windows 上没有任何超时保护，
-        一旦 runner（或它 spawn 的 node 子进程）卡住，父进程会永久阻塞。
-        """
-        if self._proc is None:
-            self._start()
+    def _ensure_started(self) -> None:
+        if self._proc is not None and self._proc.poll() is None:
+            return
+        if self._closed:
+            raise JsRuntimeError("js 运行时已关闭")
+        if self._proc is not None:
+            self._kill()
+        self._start()
+
+    def _kill(self) -> None:
         proc = self._proc
         self._proc = None
-        payload = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in self._pending)
-        self._pending = []
-
-        stdout, stderr = "", ""
-        timed_out = False
+        if proc is None:
+            return
         try:
-            stdout, stderr = proc.communicate(payload, timeout=float(self.timeout) + 5)
-        except subprocess.TimeoutExpired:
-            timed_out = True
             proc.kill()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            proc.wait(timeout=3)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _stderr_text(self, limit: int = 800) -> str:
+        return "\n".join(list(self._stderr_tail)[-8:])[-limit:]
+
+    def _send(self, calls: list[tuple[str, dict]]) -> list[dict]:
+        with self._lock:
+            self._ensure_started()
+            proc = self._proc
+            if proc is None or proc.stdin is None:
+                raise JsRuntimeError("js runner stdin 不可用")
+            rids: list[int] = []
+            lines: list[str] = []
+            for method, params in calls:
+                self._seq += 1
+                rids.append(self._seq)
+                lines.append(json.dumps(
+                    {"id": self._seq, "method": method, "params": params},
+                    ensure_ascii=False,
+                ))
             try:
-                stdout, stderr = proc.communicate(timeout=10)
-            except Exception:  # noqa: BLE001
-                pass
-        except (BrokenPipeError, ValueError) as e:
-            raise JsRuntimeError(f"runner 已退出: {e}") from e
+                proc.stdin.write("\n".join(lines) + "\n")
+                proc.stdin.flush()
+            except (BrokenPipeError, ValueError) as e:
+                self._broken = True
+                self._kill()
+                raise JsRuntimeError(f"runner 已退出: {e}") from e
 
-        self._last_stderr = stderr or ""
-        responses: dict[int, dict] = {}
-        for line in (stdout or "").splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                resp = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            responses[resp.get("id")] = resp
-
-        if timed_out and not responses:
-            raise JsRuntimeError(
-                f"runner 超时（>{float(self.timeout)}s）: {(stderr or '')[-800:]}"
-            )
-        return responses
-
-    def _rpc(self, method: str, params: dict) -> dict:
-        """单条 RPC：入队 → flush → 取本条响应（批量协议下的语义封装）。
-
-        批量协议下 runner 读到 EOF 才处理，stdin 关闭后进程退出 —— 因此每条 RPC
-        都要用新进程（_start→enqueue→flush→read→回收），多步调用请用 call_many。
-        """
-        if self._proc is not None and self._proc.poll() is None:
-            # 上一轮的进程 stdin 已关闭，无法复用 —— 回收
-            try:
-                self._proc.terminate()
-            except Exception:  # noqa: BLE001
-                pass
-            self._proc = None
-        rid = self._enqueue(method, params)
-        responses = self._flush_and_read()
-        resp = responses.get(rid)
-        if resp is None:
-            err = ((self._last_stderr or "").strip()[-800:]) or "无响应"
-            raise JsRuntimeError(f"runner 无响应（method={method}）: {err}")
-        if resp.get("error"):
-            raise JsRuntimeError(str(resp["error"]))
-        return resp["result"]
+            out: list[dict] = []
+            for rid in rids:
+                deadline = time.monotonic() + self.timeout
+                while True:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        self._broken = True
+                        self._kill()
+                        raise JsRuntimeError(
+                            f"runner 超时（>{self.timeout:.1f}s）: {self._stderr_text()}"
+                        )
+                    try:
+                        line = self._stdout_q.get(timeout=remaining)
+                    except queue.Empty:
+                        continue
+                    if line is None:
+                        self._broken = True
+                        self._kill()
+                        raise JsRuntimeError(f"runner 已退出: {self._stderr_text()}")
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        resp = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if resp.get("id") != rid:
+                        # runner 按顺序返回；遇到错位只丢弃，不阻塞当前请求。
+                        continue
+                    if resp.get("error"):
+                        out.append({"raw": "", "ms": 0, "err": str(resp["error"])})
+                    else:
+                        out.append(resp.get("result") or {})
+                    break
+            return out
 
     def call_many(self, calls: list[tuple[str, dict]]) -> list[dict]:
-        """批量 RPC：一次往返执行多个调用，按顺序返回 result 列表（出错项 err 体现）。"""
-        rids = [self._enqueue(m, p) for m, p in calls]
-        responses = self._flush_and_read()
-        out: list[dict] = []
-        stderr_tail = (self._last_stderr or "").strip()[-600:]
-        for rid in rids:
-            resp = responses.get(rid)
-            if resp is None:
-                out.append({"raw": "", "ms": 0,
-                            "err": "runner 无响应" + (f": {stderr_tail}" if stderr_tail else "")})
-            elif resp.get("error"):
-                out.append({"raw": "", "ms": 0, "err": str(resp["error"])})
-            else:
-                out.append(resp["result"])
-        return out
+        """一次往返执行多个调用；进程保持存活，状态不丢。"""
+        if self._closed:
+            raise JsRuntimeError("js 运行时已关闭")
+        if self._broken:
+            raise JsRuntimeError("RuntimeTimeout: 运行已因上一调用超时被标记为 broken")
+        return self._send(calls)
+
+    def reset(self) -> None:
+        """丢弃当前 Node 进程，保留同一 JsRuntime 对象以便上层重新 init。
+
+        典型场景：某一步源码卡死导致 runner 超时。旧对象被标记 broken 后，
+        后续所有调用都会被快速判死；这里杀掉进程并清掉 broken/closed，
+        由调用方重新发 init 恢复源状态。
+        """
+        with self._lock:
+            self._kill()
+            self._closed = False
+            self._broken = False
+            self._stdout_q = queue.Queue()
+
+    def _rpc(self, method: str, params: dict) -> dict:
+        r = self.call_many([(method, params)])
+        if not r:
+            raise JsRuntimeError("runner 无响应")
+        return r[0]
 
     # ---- 与 PyRuntime 同形的接口 ----
 
     def init(self, extend: str) -> None:
-        self._rpc("init", {"api": self.api, "siteKey": self.site_key, "ext": self.ext or extend})
+        r = self._rpc("init", {"api": self.api, "siteKey": self.site_key, "ext": self.ext or extend})
+        if r.get("err"):
+            raise JsRuntimeError(f"init 失败: {r['err']}")
 
     def home_content(self, flt: bool = True):
         r = self._rpc("call", {"fn": "home", "args": [flt]})
@@ -163,11 +230,13 @@ class JsRuntime:
         return r.get("raw"), r.get("ms", 0), r.get("err")
 
     def detail_content(self, ids: list[str]):
-        r = self._rpc("call", {"fn": "detail", "args": [ids[0] if ids else ""]})
+        # FongMi detailContent 收到完整数组，不是单个 id
+        r = self._rpc("call", {"fn": "detail", "args": [list(ids)]})
         return r.get("raw"), r.get("ms", 0), r.get("err")
 
     def search_content(self, key: str, quick: bool, pg: str | None = None):
-        args = [key, quick] + ([pg] if pg and pg != "1" else [])
+        # FongMi 的 searchContent 始终可收到第三个参数
+        args = [key, quick, pg or "1"]
         r = self._rpc("call", {"fn": "search", "args": args})
         return r.get("raw"), r.get("ms", 0), r.get("err")
 
@@ -175,14 +244,49 @@ class JsRuntime:
         r = self._rpc("call", {"fn": "play", "args": [flag, ep_id, vip_flags or []]})
         return r.get("raw"), r.get("ms", 0), r.get("err")
 
+    def proxy(self, params: dict):
+        # 9978 /proxy 无内层 url 时，由本地服务回调源的 proxy(params)。
+        r = self._rpc("call", {"fn": "proxy", "args": [params or {}]})
+        return r.get("raw"), r.get("ms", 0), r.get("err")
+
+    def eval(self, source: str, options: dict | None = None) -> dict:
+        """FongMi JsAdapter.eval 的桌面入口：在独立 runner 上下文执行 JS。"""
+        return self._rpc("eval", {
+            "source": str(source),
+            "options": options or {},
+            "siteKey": self.site_key,
+        })
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        proc = self._proc
+        if proc is None:
+            return
+        try:
+            if proc.stdin:
+                proc.stdin.close()
+            proc.wait(timeout=3)
+        except Exception:  # noqa: BLE001
+            self._kill()
+        finally:
+            self._proc = None
+
     def destroy(self) -> None:
-        # 批量协议下无常驻进程可销毁（每轮 flush 后 _proc=None）；尽力回收残留
-        if self._proc:
+        # 先让源执行 destroy，再关闭常驻进程。
+        if not self._broken and not self._closed:
             try:
-                self._proc.terminate()
+                self._rpc("destroy", {})
             except Exception:  # noqa: BLE001
                 pass
-            self._proc = None
+        self.close()
+
+    def __del__(self):
+        try:
+            self._kill()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def write_temp_source(code: str, suffix: str = ".js") -> str:

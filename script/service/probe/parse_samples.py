@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import datetime, timezone
 from typing import Dict, Iterable, List, Sequence, Tuple
 from urllib.parse import urlparse
 
@@ -82,6 +83,25 @@ def load_parse_samples(path: str = "", config_dir: str = "") -> Dict[str, List[s
         return {}
     if not isinstance(data, dict):
         return {}
+    updated_at = str(data.get("_updated_at") or "").strip()
+    if updated_at:
+        try:
+            dt = datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            age_days = (datetime.now(timezone.utc) - dt.astimezone(timezone.utc)).days
+            if age_days > 30:
+                log_warn(f"[ParseProbe] 官方平台样本已 {age_days} 天未更新: {path}")
+        except Exception:
+            log_warn(f"[ParseProbe] 官方平台样本 _updated_at 非法: {updated_at}")
+    else:
+        log_warn(f"[ParseProbe] 官方平台样本没有 _updated_at，无法判断是否过期: {path}")
+    validated = data.get("_validated")
+    if isinstance(validated, dict):
+        stale = [str(k) for k, v in validated.items()
+                 if isinstance(v, dict) and int(v.get("valid") or 0) <= 0]
+        if stale:
+            log_warn(f"[ParseProbe] 官方平台样本校验失败，仍沿用旧链接: {','.join(stale)}")
     out: Dict[str, List[str]] = {}
     for raw_key, raw_urls in data.items():
         if str(raw_key).startswith("_"):

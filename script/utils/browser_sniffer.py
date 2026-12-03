@@ -17,27 +17,74 @@ from __future__ import annotations
 import atexit
 import re
 import threading
+import weakref
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from concurrent.futures.thread import _worker
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse
 
 from script.utils.log_helper import log_debug, log_warn
 from script.utils.url_safety import is_private_host, normalize_url
 
-_MEDIA_EXTS = (".m3u8", ".mp4", ".flv", ".ts", ".mkv")
-_MEDIA_HINT_RE = re.compile(r"(m3u8|mp4|flv|playlist|\.ts\b)", re.IGNORECASE)
 _UA = ("Mozilla/5.0 (Linux; Android 13; V2049A Build/TP1A.220624.014; wv) "
        "AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 "
        "Mobile Safari/537.36")
 _MAX_CANDIDATES = 40
 
 
+class _DaemonThreadPoolExecutor(ThreadPoolExecutor):
+    """BrowserSniffer 专用线程池：worker 必须是 daemon。
+
+    Playwright 的 sync API 在页面/浏览器收尾时可能永久阻塞，普通
+    ThreadPoolExecutor 的 worker 是非 daemon，进程退出时 concurrent.futures
+    的 atexit 会逐个 join，表现为“日志停了但进程不退出”。这里不复用标准库的
+    _threads_queues 注册表，并显式 daemon=True，让卡住的嗅探线程不阻塞退出。
+    """
+
+    def _adjust_thread_count(self):  # noqa: D401 - 对齐标准库内部钩子
+        if self._idle_semaphore.acquire(timeout=0):
+            return
+
+        def weakref_cb(_, q=self._work_queue):
+            q.put(None)
+
+        num_threads = len(self._threads)
+        if num_threads < self._max_workers:
+            thread_name = "%s_%d" % (self._thread_name_prefix or self, num_threads)
+            t = threading.Thread(
+                name=thread_name,
+                target=_worker,
+                args=(weakref.ref(self, weakref_cb), self._work_queue,
+                      self._initializer, self._initargs),
+                daemon=True,
+            )
+            t.start()
+            self._threads.add(t)
+
+
 def _media_score(url: str) -> int:
-    low = (url or "").lower().split("#")[0]
+    """只按 URL 的 path 判媒体类型。
+
+    旧实现会在整个 URL（含 query）里找 .m3u8，导致解析器页面
+    `/player?url=https%3A...index.m3u8` 本身被当成 m3u8 候选，
+    嗅探结果出现 status=ok 但 video_count=0 的假媒体。
+    无扩展名的流由响应 Content-Type（mpegurl/video）兜底。
+    """
+    parts = urlparse((url or "").lower())
+    path = parts.path or ""
     for ext, rank in ((".m3u8", 4), (".mp4", 3), (".flv", 2), (".ts", 1), (".mkv", 1)):
-        if ext in low:
+        if path.endswith(ext) or f"{ext}/" in path:
             return rank
-    return 1 if _MEDIA_HINT_RE.search(urlparse(low).query) else 0
+    # 少数 CDN 用 ?format=m3u8 这类显式格式参数；不能把 ?url=<m3u8> 也算进去。
+    try:
+        qs = parse_qsl(parts.query, keep_blank_values=False)
+    except Exception:  # noqa: BLE001
+        qs = []
+    for key, value in qs:
+        if key.lower() in ("format", "type", "ext", "output", "response") \
+                and value.lower().lstrip(".") in ("m3u8", "mp4", "flv", "ts", "mkv"):
+            return 2
+    return 0
 
 
 def _is_private_host(url: str) -> bool:
@@ -52,13 +99,34 @@ def _normalize_candidate(raw: str, base: str = "") -> str:
     return cand
 
 
+def _extract_media_from_text(text: str, base: str = "", limit: int = 8) -> List[str]:
+    """从 HTML/JSON/XHR 正文里提取真实媒体地址。
+
+    JSON 里的地址常被转义成 https:\\/\\/cdn...\\/index.m3u8，先还原再匹配；
+    仍然只接受 path 带媒体扩展名或显式 format 参数的 URL，避免把页面自身加回来。
+    """
+    body = (text or "").replace("\\/", "/").replace("\\u002F", "/").replace("\\u002f", "/")
+    out: List[str] = []
+    for raw in re.findall(r"""https?://[^\s"'<>\\]+""", body)[:600]:
+        cand = _normalize_candidate(raw.rstrip("),;]}"), base)
+        if not cand or _media_score(cand) <= 0:
+            continue
+        if cand not in out:
+            out.append(cand)
+        if len(out) >= limit:
+            break
+    return out
+
+
 class BrowserSniffer:
     """Playwright Chromium 嗅探池。"""
 
-    def __init__(self, enabled: bool = True, workers: int = 2, timeout: float = 10.0):
+    def __init__(self, enabled: bool = True, workers: int = 2, timeout: float = 10.0,
+                 channel: str = "auto"):
         self.enabled = bool(enabled)
         self.workers = max(1, int(workers))
         self.timeout = max(2.0, float(timeout))
+        self.channel = (channel or "auto").strip().lower()
         self._executor: Optional[ThreadPoolExecutor] = None
         self._local = threading.local()
         self._lock = threading.Lock()
@@ -87,7 +155,7 @@ class BrowserSniffer:
     def _get_executor(self) -> ThreadPoolExecutor:
         with self._lock:
             if self._executor is None:
-                self._executor = ThreadPoolExecutor(
+                self._executor = _DaemonThreadPoolExecutor(
                     max_workers=self.workers, thread_name_prefix="browser-sniff")
             return self._executor
 
@@ -105,15 +173,39 @@ class BrowserSniffer:
             return None
         try:
             pw = sync_playwright().start()
-            browser = pw.chromium.launch(
-                headless=True,
-                args=[
-                    "--no-sandbox",
-                    "--disable-dev-shm-usage",
-                    "--disable-gpu",
-                    "--disable-setuid-sandbox",
-                ],
-            )
+            launch_args = [
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--disable-gpu",
+                "--disable-setuid-sandbox",
+            ]
+            # Playwright 自带 Chromium（开源版）不带 H.264/AAC；系统 Chrome/Edge
+            # 带专有编解码，能减少“页面有 video 但 video_ok=false”的误判。
+            # 但 Chrome 桌面版仍不原生播 HLS，HLS 最终以 _check_media/ffprobe 为准。
+            candidates = {
+                "auto": ("chrome", "msedge", None),
+                "chrome": ("chrome", "msedge", None),
+                "msedge": ("msedge", "chrome", None),
+                "chromium": (None,),
+            }.get(self.channel, ("chrome", "msedge", None))
+            browser = None
+            last_exc: Exception | None = None
+            for channel in candidates:
+                try:
+                    kwargs = {"headless": True, "args": launch_args}
+                    if channel:
+                        kwargs["channel"] = channel
+                    browser = pw.chromium.launch(**kwargs)
+                    if channel:
+                        log_debug(f"[BrowserSniffer] 使用系统 {channel}（H.264/AAC 可用）")
+                    else:
+                        log_debug("[BrowserSniffer] 使用 Playwright 内置 Chromium")
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    last_exc = exc
+                    continue
+            if browser is None:
+                raise last_exc or RuntimeError("no usable Chromium channel")
             local.pw = pw
             local.browser = browser
             with self._lock:
@@ -133,6 +225,7 @@ class BrowserSniffer:
         lock = threading.Lock()
         final_url = page_url
         videos: List[Dict[str, Any]] = []
+        body_responses: List[Any] = []
 
         def _add(raw: str) -> None:
             if not raw:
@@ -147,6 +240,7 @@ class BrowserSniffer:
         context = None
         page = None
         timed_out = False
+        codec_h264, codec_hls = "", ""
         try:
             context = browser.new_context(
                 user_agent=_UA,
@@ -186,6 +280,15 @@ class BrowserSniffer:
                     ctype = (resp.headers or {}).get("content-type", "").lower()
                     if _media_score(u) > 0 or "mpegurl" in ctype or "video/" in ctype:
                         _add(u)
+                    # 解析器常见：页面本身不请求 m3u8，而是先拿 /api.php 的 JSON，
+                    # 再由前端拼播放地址。这里先只记响应对象，页面稳定后再读正文，
+                    # 避免在 Playwright 事件回调里同步读 body 把页面加载卡死。
+                    rtype = (getattr(resp.request, "resource_type", "") or "").lower()
+                    if rtype in ("xhr", "fetch", "document", "script") \
+                            and ("json" in ctype or "text/" in ctype):
+                        with lock:
+                            if len(body_responses) < 40:
+                                body_responses.append(resp)
                 except Exception:
                     pass
 
@@ -221,12 +324,27 @@ class BrowserSniffer:
                         return out;
                     }"""
                 ) or []:
-                    _add(str(raw))
+                    if _media_score(str(raw)) > 0:
+                        _add(str(raw))
             except Exception:
                 pass
 
             # 播放器元数据：parse type=0 不能只看页面里有没有媒体请求，必须确认有真实 video。
             # 同时扫描 iframe 帧，兼容“播放页套播放器 iframe”的解析器。
+            codec_js = """() => {
+                const v = document.createElement('video');
+                return {
+                    h264: v.canPlayType('video/mp4; codecs="avc1.42E01E"') || '',
+                    hls: v.canPlayType('application/vnd.apple.mpegurl') || ''
+                };
+            }"""
+            codec_h264, codec_hls = "", ""
+            try:
+                got_codec = page.evaluate(codec_js) or {}
+                codec_h264 = str(got_codec.get("h264") or "")
+                codec_hls = str(got_codec.get("hls") or "")
+            except Exception:
+                pass
             video_js = """() => Array.from(document.querySelectorAll('video')).map(el => ({
                 src: el.currentSrc || el.src || el.getAttribute('src') || '',
                 duration: Number.isFinite(el.duration) ? el.duration : 0,
@@ -250,12 +368,26 @@ class BrowserSniffer:
                     if src and _media_score(src) > 0:
                         _add(src)
 
+            # XHR/JSON 正文里的媒体地址：覆盖“解析器 API 返回 JSON，前端再拼 m3u8，
+            # Chromium 因 HLS/编解码限制没发出媒体请求”的 case。
+            for resp in list(body_responses):
+                try:
+                    ctype = (resp.headers or {}).get("content-type", "").lower()
+                    if "json" not in ctype and "text/" not in ctype:
+                        continue
+                    raw = resp.text()
+                    if not raw:
+                        continue
+                    for cand in _extract_media_from_text(raw[:256 * 1024], page_url):
+                        _add(cand)
+                except Exception:
+                    continue
+
             # 页面脚本里未发请求但写进 HTML/JSON 的直链，再做一次文本兜底
             try:
                 text = page.content() or ""
-                for raw in re.findall(r"""https?://[^\s"'<>\\]+""", text)[:300]:
-                    if _media_score(raw) > 0:
-                        _add(raw)
+                for cand in _extract_media_from_text(text):
+                    _add(cand)
             except Exception:
                 pass
         except Exception as exc:  # noqa: BLE001
@@ -274,7 +406,11 @@ class BrowserSniffer:
             rank = _media_score(u)
             if rank > best_rank:
                 best, best_rank = u, rank
-        status = "ok" if best else ("timeout" if timed_out else "no_media")
+        codec_supported = bool(codec_h264 or codec_hls)
+        status = "ok" if best else (
+            "codec_unsupported" if (videos and not codec_supported) else
+            ("timeout" if timed_out else "no_media")
+        )
         video_src = next((str(v.get("src") or "") for v in videos
                           if isinstance(v, dict) and str(v.get("src") or "")), "")
         video_duration = max((float(v.get("duration") or 0) for v in videos
@@ -302,6 +438,9 @@ class BrowserSniffer:
             "video_width": video_width,
             "video_height": video_height,
             "video_ok": video_ok,
+            "codec_h264": codec_h264,
+            "codec_hls": codec_hls,
+            "json_scanned": len(body_responses),
         }
 
     def _host_of(self, url: str) -> str:
@@ -322,6 +461,19 @@ class BrowserSniffer:
                 self._host_warned.add(host)
         if warn_once:
             log_warn(f"[BrowserSniffer] host 连续失败 {count} 次，本轮跳过该 host: {host}")
+
+    def _sniff_job(self, page_url: str, referer: str, timeout: float) -> Dict[str, Any]:
+        """执行一次嗅探，并在真正结束时释放并发额度。
+
+        ``sniff()`` 的 future 超时只代表调用方不再等待，浏览器线程可能还在收尾。
+        因此 pending 必须在工作线程结束时扣减，否则排队额度会被提前释放，
+        造成大量已超时的页面任务继续堆积。
+        """
+        try:
+            return self._sniff_in_thread(page_url, referer, timeout)
+        finally:
+            with self._lock:
+                self._pending = max(0, self._pending - 1)
 
     def sniff(self, page_url: str, referer: str = "", timeout: Optional[float] = None) -> Dict[str, Any]:
         """返回 {status, url, final_url, candidates, pages, best_score, video_*}。
@@ -353,27 +505,38 @@ class BrowserSniffer:
 
         t = max(2.0, float(timeout or self.timeout))
         future = None
+        submitted = False
         result: Dict[str, Any]
         try:
-            future = self._get_executor().submit(self._sniff_in_thread, normalized, referer, t)
+            future = self._get_executor().submit(self._sniff_job, normalized, referer, t)
+            submitted = True
             try:
                 result = future.result(timeout=t + 8.0)
             except FutureTimeout:
-                # 超时后取消排队任务；正在执行的任务无法强杀，但背压会限制后续排队。
-                future.cancel()
+                # 调用方超时：已排队未执行的任务直接取消并归还额度；
+                # 已在运行的任务由 _sniff_job 的 finally 在真正结束后归还。
+                if future.cancel():
+                    with self._lock:
+                        self._pending = max(0, self._pending - 1)
                 log_debug(f"[BrowserSniffer] sniff 超时: {normalized[:100]} timeout={t + 8.0:.1f}s")
                 result = {"status": "timeout", "url": "", "candidates": [], "pages": 0,
                           "error": "TimeoutError"}
             except Exception as exc:  # noqa: BLE001
-                if not future.done():
-                    future.cancel()
+                if future.cancel():
+                    with self._lock:
+                        self._pending = max(0, self._pending - 1)
                 log_debug(f"[BrowserSniffer] sniff 异常: {normalized[:100]} "
                           f"err={type(exc).__name__}: {str(exc)[:100]}")
                 result = {"status": "timeout", "url": "", "candidates": [], "pages": 0,
                           "error": type(exc).__name__}
+        except Exception as exc:  # noqa: BLE001
+            log_debug(f"[BrowserSniffer] 提交任务失败: {type(exc).__name__}: {str(exc)[:100]}")
+            result = {"status": "error", "url": "", "candidates": [], "pages": 0,
+                      "error": type(exc).__name__}
         finally:
-            with self._lock:
-                self._pending = max(0, self._pending - 1)
+            if not submitted:
+                with self._lock:
+                    self._pending = max(0, self._pending - 1)
 
         status = str(result.get("status") or "")
         if status == "timeout":
@@ -419,20 +582,23 @@ _sniffer: Optional[BrowserSniffer] = None
 
 
 def get_browser_sniffer(enabled: bool = True, workers: int = 2,
-                        timeout: float = 10.0) -> BrowserSniffer:
+                        timeout: float = 10.0, channel: str = "auto") -> BrowserSniffer:
     """全局单例；配置变更时按新参数重建（旧实例先关闭）。"""
     global _sniffer
     with _sniffer_lock:
         target_timeout = max(2.0, float(timeout))
+        target_channel = (channel or "auto").strip().lower()
         if (_sniffer is None or _sniffer.enabled != bool(enabled)
                 or _sniffer.workers != max(1, int(workers))
-                or _sniffer.timeout != target_timeout):
+                or _sniffer.timeout != target_timeout
+                or _sniffer.channel != target_channel):
             if _sniffer is not None:
                 try:
                     _sniffer.close()
                 except Exception:
                     pass
-            _sniffer = BrowserSniffer(enabled=enabled, workers=workers, timeout=timeout)
+            _sniffer = BrowserSniffer(enabled=enabled, workers=workers,
+                                     timeout=timeout, channel=channel)
         return _sniffer
 
 

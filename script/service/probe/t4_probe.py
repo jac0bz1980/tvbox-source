@@ -67,7 +67,7 @@ def _parse_play_url(vod: dict, limit: int = 0) -> Tuple[str, list, list]:
 
     返回 (首条可直测/可解码 http 地址, 可测线路, 完整线路池)。
     `CMS4K-...` 这类加密播放入口不再直接丢弃，先做确定性解码；解不出时仍把原始
-    线路放进 `play_candidates_all`，让 4K 探测可以走运行时/专用解析器。
+    线路放进 `play_candidates_all`，供测速、导出和缓存保留完整信息。
     """
     raw_lines = extract_line_episodes(vod, limit_lines=limit)
     if not raw_lines:
@@ -347,7 +347,7 @@ class T4Probe(BaseProbe):
             if self.parser_resolver is not None and getattr(self.parser_resolver, "available", False):
                 platform = self.parser_resolver.platform_for(api)
                 if platform:
-                    got = self.parser_resolver.resolve(api, timeout=min(self.sniff_timeout, 8))
+                    got = self.parser_resolver.resolve_any(api, timeout=min(self.sniff_timeout, 8))
                     if got.get("ok") and got.get("url"):
                         direct = got["url"]
                         parser_name = got.get("parser", "")

@@ -2,6 +2,8 @@
 
 镜像里已经带好四样东西：**Python 3.12 + Node 22（js 源探测用）+ ffmpeg/ffprobe（测速用）+ Playwright Chromium（无头浏览器嗅探）**，开箱即用，不需要在宿主机装任何运行时。镜像因此会比纯 Python 版本大一些；不需要浏览器嗅探时可在 `config/config.ini` 设 `browser_sniff=false`，但镜像里仍会保留 Chromium。
 
+limit（性能受限）专用 compose 也带 Chromium（`INSTALL_PLAYWRIGHT=1`），否则 `browser_sniff=true` 没有实际能力，依赖 JS/播放页嗅探的站点会少一批。浏览器只开 1 个 worker，并给容器 `shm_size=1gb`，避免 Chromium 因默认 64MB 共享内存崩溃。
+
 ## 一、最快的方式
 
 ```bash
@@ -10,7 +12,41 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
-默认跑 `--mode schedule`（读 `config/config.ini` 的 `[scheduled_task]`，默认 12 小时一轮，或 `cron_time_list=03:00,15:00`）。
+默认跑 `--mode schedule`（读 `config/config.ini` 的 `[scheduled_task]`，默认 24 小时一轮，或 `cron_time_list=03:00,15:00`）。
+
+### limit（性能受限）/ 3 核 / 6GB 低负载、准确率优先部署
+
+如果宿主机属于性能受限环境（limit，例如低功耗 CPU），并且 Docker 跑在 PVE 虚拟机里，直接用专用 compose：
+
+```bash
+docker compose -f docker-compose.limit.yml up -d --build
+docker compose -f docker-compose.limit.yml logs -f
+```
+
+这份 compose 做了这些事：
+
+- 限制容器为 3 核、4GB 内存（6GB 虚拟机还给其他应用留 2GB），避免整机 OOM；
+- 通过 `TVBOX_CONFIG_INI=/app/config/config.limit.ini` 使用低配准确率配置，不影响本机 `config.ini`；
+- 安装 Chromium，但只开 1 个浏览器 worker，并给 `/dev/shm` 1GB；
+- 降低并发、加长超时：脚本 2 并发/60 秒且超时源再用 90 秒复测、解析 2 并发/12 秒、直播 2 并发/10 秒、测速 1 个 ffprobe/30 秒、4K 1 并发/75 秒单站/2400 秒阶段、测速与 4K 串行；
+- 设置 `MALLOC_ARENA_MAX=2`、`OMP_NUM_THREADS=1` 等变量，避免每个 worker 内部再开线程抢 CPU。
+
+`config/config.limit.ini` 是低配专用配置：`thread_pool=2`、`parse_thread_pool=2`、`live_thread_pool=2`、`csp_thread_pool=2`、`video_thread_pool=1`、`4k_thread_pool=1`、`t4_thread_pool=1`、`video_4k_parallel=false`、`browser_sniff_workers=1`、`browser_sniff_timeout=20`、`CMS api_timeout=15`、`ffprobe_timeout=30`、`cache_ttl_hours=48`，以及 `retry_on_timeout=true/retry_timeout=90`。低配默认 `live_deep=false`，需要深测时再打开并把 `live_deep_samples` 降到 2。如果机器只有 4GB 内存，再把 compose 的 `mem_limit` 调到 3g，并把 `4k_sample_limit` 调到 20 左右。
+
+#### 为什么低配容器会少站
+
+CPU/内存不会直接改变站点内容，但会让探测在“超时/失败”这一层被误判：
+
+- 容器没装 Chromium 却保持 `browser_sniff=true`，依赖 JS/播放页嗅探的站点拿不到直链，测速和导出都会少；
+- 3 核共享机上仍按本机开 4+4+3 个并发，Python/Node/ffprobe/Chromium 互相抢 CPU，原本 8 秒能返回的接口拖到 10 秒以上，被按 `parse_timeout/live_timeout/api_timeout/script_timeout` 判死；
+- 旧配置把 6GB 虚拟机直接给容器 6GB 上限，其他应用一占内存就触发整机 OOM，Python/Chromium 被杀，表现为某一段站点突然消失；
+- Docker 默认 DNS 与宿主机不同，部分域名解析慢或失败，也会表现为“本机能通、容器不能通”；
+- 测速与 4K 并行、T4 与脚本并行时，CPU 排队会让两边都更容易超时。
+
+因此低配环境要“降并发、加超时、保留浏览器、给内存留余量”，而不是只把线程数调大。
+
+缓存也按低配机器做了分层：`output/cache/probe_cache.jsonl` 一行一个站点、脏记录增量追加；核心深测默认 72 小时刷新，测速 24 小时、4K 168 小时单独刷新；刷新失败时保留上次成功值（last-good），失败后 6 小时内不重复刷新；4K 旧算法缓存会在加载时清空并强制重测。订阅源另有 `output/cache/subsource_last_good.jsonl`，请求失败时复用上次成功原文。
+
 
 ### ARM64（linux/arm64）部署
 
@@ -61,6 +97,7 @@ ARM64 下应看到 `linux/arm64`、`aarch64`、`arm64`。当前适配的是 **AR
 
 - push 到 `main` / `master`：构建并推送 `latest`、分支名、`sha-xxxx` 标签。
 - push `v*` tag：额外推送语义化版本标签（如 `1.2.3`、`1.2`）和 `latest`。
+- 每月 1 日 11:00（Asia/Shanghai）：定时重建一次，跟基础镜像安全更新；只更新镜像，不触发自动部署。
 - Pull Request：只构建校验，不推送。
 - 也可以在 Actions 页面手动 `Run workflow`。
 
@@ -105,9 +142,20 @@ docker compose -f docker-compose.deploy.yml logs -f
 | Secret | `DEPLOY_PORT` | 可选，默认 22 |
 | Secret | `GHCR_TOKEN` | 可选；私有包建议用带 `read:packages` 的 PAT，不填则用 `GITHUB_TOKEN` |
 
-服务器目录里需要提前放好 `docker-compose.deploy.yml` 和 `.env.example` 复制出的 `.env`；`DEPLOY_PATH` 指向该目录。部署 job 只在 `main` / `master` 构建成功后执行，PR 和 tag 不会触发，并且使用 GitHub `production` environment，方便加人工审批。
+服务器目录里需要提前放好 `docker-compose.deploy.yml` 和 `.env.example` 复制出的 `.env`；`DEPLOY_PATH` 指向该目录。部署 job 只在 push 到 `main` / `master` 且构建成功后执行，PR、tag 和每月定时重建不会触发，并且使用 GitHub `production` environment，方便加人工审批。
 
 不要提交真实的 `.env`；`.dockerignore` 已排除 `.env`、`.env.*` 和 `.github/`，不会打进镜像。
+
+### GitHub Actions 刷新解析器样本
+
+工作流文件：`.github/workflows/refresh-parse-samples.yml`。
+
+- 定时：每周一 `02:00`（Asia/Shanghai），对应 UTC 周日 `18:00`。
+- 手动：Actions 页面选择 `Refresh parser samples` → `Run workflow`。
+- 执行 `python -m script.tools.refresh_parse_samples --write`，需要 Playwright Chromium；runner 会自动安装并复用 Actions 缓存。
+- 只有 `config/parse_samples.json` 有变化时才提交，commit message 为 `chore: refresh parse samples [skip ci]`；运行日志作为 artifact 保留 14 天。
+- 权限需要 `contents: write`；目标分支有保护规则时，要允许 GitHub Actions 推送。
+- 工具只会采用“页面能嗅探到媒体，且媒体真实可读”的样本；浏览器不可用时退出码 2，不会写文件。
 
 ### GitHub Actions 定时运行（不使用 Docker）
 
@@ -120,7 +168,7 @@ docker compose -f docker-compose.deploy.yml logs -f
 - 产物：每轮先清空 `output/tvbox`、`output/moontv`，运行成功后把这两个目录和 `output/spider/py`、`output/spider/js`、`output/spider/jar`（不含各自的 `cache/`）提交回仓库；同时上传 artifact 和运行日志，artifact 默认保留 14 天。
 - 提交：使用 `github-actions[bot]` 身份，commit message 为 `chore: refresh tvbox/moontv/spider outputs [skip ci]`；如果没有变化则不提交。运行失败时不提交，仓库保留上一版。
 - 权限：workflow 需要 `contents: write`；如果目标分支开了保护规则，需要允许 GitHub Actions 推送，否则提交会失败。
-- 缓存：`output/cache` 和 `output/spider/*/cache` 通过 `actions/cache` 跨轮恢复，避免每轮都全量重爬；缓存不提交回仓库。
+- 缓存：`output/cache` 和 `output/spider/*/cache` 通过 `actions/cache` 跨轮恢复，避免每轮都全量重爬；Playwright Chromium 也按依赖文件哈希缓存；缓存不提交回仓库。
 - 配置：直接使用仓库里的 `config/`，改配置就是改仓库文件后提交。
 
 注意：
@@ -169,11 +217,11 @@ docker run -d --name tvbox-source -p 8000:8000 \
 
 镜像里冻了一份 `config.default`（就是构建时的 `config/` 快照）。容器启动时 `docker/entrypoint.py` 会做三件事：
 
-1. 检查 `/app/config`，**只补缺失文件、不覆盖你改过的**：空目录→8 个文件全部补齐；缺 `export.json`→只补它；已有→原样不动。
+1. 检查 `/app/config`，**只补缺失文件、不覆盖你改过的**：空目录→10 个文件全部补齐；缺 `export.json`→只补它；已有→原样不动。
 2. 预建 `output/spider/{py,js,jar}/{cache,ext}`、`output/cache/spider_py_work` 等运行期目录。
-3. 打印自检：`config(8): ...`、`node: v22.x`、`ffprobe: version 5.x`、`probe: open_speed_test=... enable_4k=...`，然后原样把参数 exec 给 `script/main.py`。
+3. 打印自检：`config(10): ...`、`node: v22.x`、`ffprobe: version 5.x`、`probe: open_speed_test=... enable_4k=... live_deep=...`，然后原样把参数 exec 给 `script/main.py`。
 
-所以 `./config` 是空文件夹时，`docker compose up -d` 起来后用 `ls config/` 就能看到被写入的 8 个初始文件；想换配置直接改宿主机文件即可。若 `/app/config` 不可写，日志会打 `⚠config 目录不可写` 并继续（之后 `config.ini` 缺失会明确报错退出，不静默跑空）。
+所以 `./config` 是空文件夹时，`docker compose up -d` 起来后用 `ls config/` 就能看到被写入的 10 个初始文件；想换配置直接改宿主机文件即可。若 `/app/config` 不可写，日志会打 `⚠config 目录不可写` 并继续（之后 `config.ini` 缺失会明确报错退出，不静默跑空）。
 
 如果挂了 `./config` 但容器里**一个文件都没有**，且日志里也没有 `已从镜像初始配置补齐` 那行，说明挂载没生效，排查顺序：
 
@@ -184,6 +232,25 @@ docker compose exec tvbox-source ls -la /app/config
 ```
 
 常见原因：`docker compose` 在别的目录执行（相对路径按**compose 文件所在目录**解析）；Windows 上项目在 `E:` 等非默认盘且 Docker Desktop 未共享该盘；`docker run` 里用了 PowerShell 的 `$PWD` 而当前目录不是项目根。定位后可改用绝对路径挂载：`-v E:/Download/Project/tvbox-source/config:/app/config`。
+
+### 刷新解析器官方样本
+
+`config/parse_samples.json` 是腾讯/爱奇艺/优酷/芒果/B站的固定播放页样本；平台换页后旧样本会失效，解析器只能停在 `unverified`。镜像内有 Chromium，可以直接在容器里刷新：
+
+```bash
+# 建议用独立的一次性容器，避免与正在运行的 schedule 主进程抢浏览器
+docker compose run --rm --entrypoint python tvbox-source \
+  -m script.tools.refresh_parse_samples --write
+
+# 或者 docker run
+docker run --rm \
+  -v "$PWD/config:/app/config" \
+  -v "$PWD/output:/app/output" \
+  --entrypoint python \
+  tvbox-source:latest -m script.tools.refresh_parse_samples --write
+```
+
+不加 `--write` 只校验、不写文件；浏览器不可用时退出码为 2。工具只接受“页面能嗅探到媒体，且媒体真实可读”的样本，不会把页面 HTTP 200 当成有效样本。
 
 ## 四、容器内自检
 
@@ -208,16 +275,27 @@ docker compose exec tvbox-source ls output/tvbox
 
 ## 六、三层探测与导出模板（镜像内已适配）
 
-镜像自带 `ffmpeg`（含 `ffprobe`），所以第三层视频测速开箱可用；相关开关都在 `config/config.ini` 的 `[probe]` 段，改完重启容器生效：
+镜像自带 `ffmpeg`（含 `ffprobe`），所以第三层视频测速开箱可用；相关开关都在 `config/config.ini` 的 `[probe]` 段，改完重启容器生效。使用 limit（性能受限）compose 时以下值会被 `config/config.limit.ini` 覆盖：测速/4K 并发 1、T4 并发 1、测速与 4K 串行、浏览器超时 20、CMS 超时 15、ffprobe 超时 30。
 
 | 配置 | 默认 | 说明 |
 |---|---|---|
 | `open_speed_test` | true | 第三层 ffprobe 测速总开关；关掉可把一轮时间压到最短 |
 | `video_sniff` | true | 播放页先嗅探 m3u8/mp4 再测速（直链则直接用） |
-| `video_thread_pool` | 8 | 同时跑的 ffprobe 进程数；容器 CPU 少就调小 |
+| `video_thread_pool` | 5 | 同时跑的 ffprobe 进程数；容器 CPU 少就调小 |
+| `ffprobe_timeout` | 20 | 单次 ffprobe 超时；低配机冷启动慢，低于 15 容易误判 |
+| `api_timeout` | 8 | CMS API 单次读超时；低配/慢网络建议 12~15 |
+| `video_4k_parallel` | true | 测速与 4K 目标不重叠时并行；性能受限环境下载卡顿可改 false |
+| `t4_thread_pool` | 4 | T4 remote/direct 独立并发，不再共用视频测速线程 |
 | `video_sample_limit` | 0 | 0=全部测速；设 N 只测优先级最高的 N 个站，其余标 skipped |
 | `video_max_attempts` | 2 | 单站最多试几条播放线路；首条 403/超时自动换下一条 |
-| `enable_4k` / `4k_thread_pool` / `4k_timeout` | true / 6 / 12 | 仅对 `probe_level>=700` 站点做 4K 线路探测 |
+| `browser_sniff` / `browser_sniff_workers` | true / 3 | Chromium 兜底开关与工作线程数；性能受限环境用 1 个 worker |
+| `parse_timeout` / `parse_thread_pool` | 8 / 10 | 解析器读超时与总并发；`parse_type0_workers` 是 type=0 浏览器嗅探独立并发，必须小于等于 `browser_sniff_workers` |
+| `live_timeout` / `live_thread_pool` | 6 / 6 | 直播源入口读超时与并发 |
+| `live_deep` / `live_deep_samples` | true / 3 | 直播深测活开关与每组抽测频道数；开启后只有至少一条频道媒体可读才记 `ok` |
+| `live_deep_timeout` / `live_deep_max_bytes` | 6 / 524288 | 深测媒体读超时与播放列表最大读取字节 |
+| `enable_4k` / `4k_thread_pool` / `4k_timeout` | true / 4 / 12 | 仅对 `probe_level>=700` 或带 4K 标签线路的站点做片名搜索 4K 探测；片名未命中时才用 `play_url` 最后兜底 |
+| `4k_test_titles` / `4k_title_max` / `4k_title_timeout` | 空枪,走马上任,伟大的长征 / 0 / 5 | 片名列表、单站最多片名数（0=全部）、单次 search/detail 超时；命中即停 |
+| `4k_site_timeout` / `4k_phase_timeout` | 50 / 600 | 单站与整个 4K 阶段预算；到点退出并标 `insufficient_sample`，不再无限等待 |
 
 - **T4 站点**（`type=4`）在容器里走同一套流程：先判 `remote`（CMS JSON 接口，按 `ac=list`/`wd`/`ac=detail` 深测）、`direct`（媒体直链）、`page`（播放页先嗅探），只有拿到真实直链才交给 ffprobe。
 - **测速/4K 标记**：结果写在站点 `additional`（`speed_status`、`speed_kbps`、`video_ok`、`is_4k` 等）；探测阶段不删站，导出阶段可用 `speed_min_kbps` / `only_4k` / `only_4k_label` 做过滤；`only_4k` 只保留实测确认 4K 的站点，`only_4k_label` 只保留线路名带 4K 标记但实测未达 3000 的站点，两者同时开启时取并集。只有第一层网络探测会剔除死站。
@@ -228,6 +306,9 @@ docker compose exec tvbox-source ls output/tvbox
 
 | 现象 | 原因 / 处理 |
 |---|---|
+| 直播源大量 `unverified` | 深测活开启了但抽测频道未被证明可读；这是保守状态，不是死源。看 `live_reason`，必要时增大 `live_timeout` / `live_deep_timeout`，低配机可把 `live_deep` 关掉 |
+| 直播深测太慢 | `live_deep=true` 会多花约 80~100 秒（135 条源、并发 6 的实测量级）；低配 `config.limit.ini` 默认关闭，需要时把 `live_deep_samples` 降到 2 |
+| 解析器样本失效 | 执行容器内 `python -m script.tools.refresh_parse_samples --write`；不要只把页面 HTTP 200 当有效样本 |
 | 构建很慢 / 拉包超时 | 加镜像加速：`/etc/docker/daemon.json` 里配 registry-mirrors，或 `docker build --build-arg` 换源；pip 也可在 Dockerfile 里加 `-i https://pypi.tuna.tsinghua.edu.cn/simple` |
 | `exec format error` / 容器起不来 | 镜像架构和宿主机不一致；`docker image inspect <镜像> --format '{{.Os}}/{{.Architecture}}'` 确认。ARM64 宿主机用 `docker-compose.arm64.yml`，或构建 `linux/arm64` 镜像；x86 交叉运行需 QEMU |
 | 只跑 py 源，想砍掉 node | 删掉 Dockerfile 里 `FROM node:22-bookworm-slim AS nodebin` 与 `COPY --from=nodebin` 两行，或保留但 `config.ini` 里 `enable_js=false`（`ffprobe` 仍建议留，测速要用） |

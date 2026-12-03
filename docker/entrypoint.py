@@ -78,10 +78,19 @@ def probe_settings() -> None:
         "video_sample_limit={} enable_4k={} 4k_thread_pool={}".format(
             get("open_speed_test"), get("video_sniff"), get("video_thread_pool"),
             get("video_sample_limit"), get("enable_4k"), get("4k_thread_pool")))
+    log("probe: parse_thread_pool={} parse_type0_workers={} live_thread_pool={} "
+        "live_deep={} live_deep_samples={}".format(
+            get("parse_thread_pool"), get("parse_type0_workers"),
+            get("live_thread_pool"), get("live_deep"), get("live_deep_samples")))
 
     template = os.path.join(CONFIG_DIR, "template.json")
     if not os.path.exists(template):
         log("⚠config/template.json 缺失：导出会退回落盘默认模板（TemplateFile 指定的相对路径按 config 目录解析）")
+
+    samples = os.path.join(CONFIG_DIR, "parse_samples.json")
+    if not os.path.exists(samples):
+        log("⚠config/parse_samples.json 缺失：解析器官方平台只能停在 unverified；"
+            "可先跑 python -m script.tools.refresh_parse_samples --write 生成")
 
 
 def self_check() -> None:

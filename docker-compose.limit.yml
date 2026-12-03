@@ -1,0 +1,73 @@
+# limit（性能受限）/ 3 核 / 6GB / PVE 虚拟机上的低负载、准确率优先配置。
+#
+# 目标：给宿主机、PVE 和其他应用留出内存，避免探针、ffprobe、Node、Chromium
+# 同时打满 CPU 或触发 OOM；牺牲并发换更少的超时误判。
+#
+# 使用：
+#   docker compose -f docker-compose.limit.yml up -d --build
+#   docker compose -f docker-compose.limit.yml logs -f
+#
+# 如果机器只有 4GB 内存，把 mem_limit 调到 3g，并把 config.limit.ini 的
+# 4k_sample_limit 调到 20 左右；browser_sniff 可保留 true，但只允许 1 个 worker。
+
+services:
+  tvbox-source:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # 准确率优先：性能受限环境也保留 Chromium，否则 browser_sniff 形同虚设，
+        # 依赖 JS/播放页嗅探的站点会直接少一批。
+        INSTALL_PLAYWRIGHT: "1"
+    image: tvbox-source:limit
+    container_name: tvbox-source
+    restart: unless-stopped
+
+    # 4 核里只给容器 3 核，留 1 核给 PVE/宿主机和 ffprobe 收尾。
+    cpus: "3.0"
+    # 6GB 虚拟机还给 PVE/宿主机和其他应用留 2GB；容器封顶 4GB，
+    # 避免 6GB mem_limit 把整机吃到 OOM 后误杀 Python/Node/Chromium。
+    mem_limit: 4g
+    memswap_limit: 4g
+    pids_limit: 1024
+    # Chromium 默认只有 64MB /dev/shm，容易崩；给 1GB 提升浏览器嗅探稳定性
+    shm_size: 1gb
+    init: true
+
+    environment:
+      TZ: Asia/Shanghai
+      PYTHONUNBUFFERED: "1"
+      # 使用低配准确率配置，不覆盖本机 config.ini
+      TVBOX_CONFIG_INI: /app/config/config.limit.ini
+      # Python / 数值库单线程，避免每个 worker 内部再开线程抢 CPU。
+      MALLOC_ARENA_MAX: "2"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      NUMEXPR_NUM_THREADS: "1"
+      # 如果 ffprobe 不在默认路径，可取消注释：
+      # FFPROBE_BIN: /usr/bin/ffprobe
+      # SD_NODE_RUNNER: /app/script/vendor/node_runner/runner.mjs
+
+    volumes:
+      - ./config:/app/config
+      - ./output:/app/output
+
+    command: ["--mode", "schedule"]
+
+    ports:
+      - "8000:8000"
+
+    # 避免 Docker 默认 DNS 与宿主机不一致导致部分站点解析慢/失败；
+    # 如果所在网络不允许外部 DNS，可删掉这两行。
+    dns:
+      - 223.5.5.5
+      - 119.29.29.29
+
+    # 性能受限环境上 ffprobe/子进程回收更慢，给足退出宽限。
+    stop_grace_period: 60s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

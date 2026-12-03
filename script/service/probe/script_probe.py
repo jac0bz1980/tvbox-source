@@ -36,7 +36,7 @@ import threading
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import asdict
+from dataclasses import fields, is_dataclass
 import multiprocessing as mp
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
@@ -76,15 +76,18 @@ PY_CACHE_TTL_DAYS = 2
 # ---------------------------------------------------------------- 运行时缓存清理
 
 def clean_spider_runtime_cache() -> int:
-    """清空 py 爬虫运行时缓存目录（output/cache/spider_py_work）内的文件，目录保留。
+    """清空 py 爬虫运行时缓存目录里的临时文件，保留持久化站点目录。
 
     探测前把子进程 cwd 切到该目录，脚本写出的 cache_*.json / did 等全部落在 output/cache；
-    本轮探测结束统一清空，行为和原来"跑完清根目录 json"一致，但不再动项目根目录。
+    本轮探测结束清理这些临时文件，但 `sites/` 下是 PyLocal/PyNet 的持久化 KV/缓存，
+    不能删，否则跨轮缓存和 local 状态会失效。
     """
     if not os.path.isdir(PY_RUNTIME_CACHE_DIR):
         return 0
     removed = 0
     for name in os.listdir(PY_RUNTIME_CACHE_DIR):
+        if name == "sites":
+            continue
         full_path = os.path.join(PY_RUNTIME_CACHE_DIR, name)
         try:
             if os.path.isdir(full_path):
@@ -207,7 +210,49 @@ def _select_mp_context():
 _PROCESS_CONTEXT = _select_mp_context()
 
 
-def _site_worker(site_dict: dict, timeout: float, search_word: str, do_search: bool, conn) -> None:
+def _plain_snapshot(value, depth: int = 0):
+    """把 SiteReport / StepResult 转成可 pickle、可 JSON 的普通结构。
+
+    源脚本有时会把生成器/自定义对象塞进 detail / play 返回，沿用到
+    play_candidates_all 或 StepResult.sample；直接 asdict 再 conn.send 会
+    `cannot pickle 'generator'`。这里对生成器先物化（限 2000 项），未知对象
+    转字符串，保证父进程一定能收到结果。
+    """
+    if depth > 12:
+        return str(value)[:200]
+    if value is None or isinstance(value, (str, int, float, bool, bytes)):
+        return value
+    if is_dataclass(value) and not isinstance(value, type):
+        return {
+            f.name: _plain_snapshot(getattr(value, f.name), depth + 1)
+            for f in fields(value)
+        }
+    if isinstance(value, dict):
+        return {
+            _plain_snapshot(k, depth + 1): _plain_snapshot(v, depth + 1)
+            for k, v in value.items()
+        }
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return [_plain_snapshot(v, depth + 1) for v in value]
+    if hasattr(value, "__next__") and hasattr(value, "__iter__"):
+        out = []
+        try:
+            for i, item in enumerate(value):
+                if i >= 2000:
+                    break
+                out.append(_plain_snapshot(item, depth + 1))
+        except Exception:  # noqa: BLE001
+            pass
+        return out
+    # Path / 自定义对象等：只保留可读文本，避免再次触发不可序列化。
+    try:
+        return str(value)[:500]
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _site_worker(site_dict: dict, timeout: float, search_word: str, do_search: bool, conn,
+                 search_words: list[str] | None = None) -> None:
     """子进程：单源真测活。任何异常都转成结果回传，不打断批处理。
 
     stdout/stderr 只在子进程内捕获：成功时丢弃，失败时随错误一起回传最后 2000 字符，
@@ -221,8 +266,32 @@ def _site_worker(site_dict: dict, timeout: float, search_word: str, do_search: b
             from script.vendor.spider_doctor.core.pipeline import probe_site
 
             site = SiteDef(**site_dict)
-            rep = probe_site(site, timeout=timeout, search_word=search_word, do_search=do_search)
-        conn.send(("ok", asdict(rep), ""))
+
+            def _progress(partial_rep):
+                # 只回传轻量快照；完整 play_candidates_all 可能很大，超时恢复
+                # 只需要步骤状态和播放/页面 URL。
+                conn.send(("partial", {
+                    "key": partial_rep.key,
+                    "name": partial_rep.name,
+                    "kind": partial_rep.kind,
+                    "api": partial_rep.api,
+                    "ext": partial_rep.ext,
+                    "steps": [_plain_snapshot(s) for s in partial_rep.steps],
+                    "load_error": partial_rep.load_error,
+                    "load_ms": partial_rep.load_ms,
+                    "play_url": partial_rep.play_url,
+                    "play_page_url": partial_rep.play_page_url,
+                    "play_mode": partial_rep.play_mode,
+                    "play_parser": partial_rep.play_parser,
+                    "play_headers": _plain_snapshot(partial_rep.play_headers),
+                    "sniff_required": partial_rep.sniff_required,
+                    "media_direct": partial_rep.media_direct,
+                }))
+
+            rep = probe_site(site, timeout=timeout, search_word=search_word,
+                             do_search=do_search, progress_cb=_progress,
+                             search_words=search_words)
+        conn.send(("ok", _plain_snapshot(rep), ""))
     except Exception as e:  # noqa: BLE001
         tail = output.getvalue()[-2000:]
         conn.send(("err", f"{type(e).__name__}: {e}\n{traceback.format_exc()}", tail))
@@ -238,15 +307,22 @@ class ScriptProbe(BaseProbe):
 
     def __init__(self, exec_timeout: int = 30, workers: int = 4,
                  do_search: bool = True, search_word: str = "爱",
+                 search_words: Optional[list[str]] = None,
                  enable_py: bool = True, enable_js: bool = False,
-                 parser_resolver=None):
+                 parser_resolver=None, retry_on_timeout: bool = True,
+                 retry_timeout: int = 90):
         self.exec_timeout = exec_timeout
         self.workers = max(1, workers)
         self.do_search = do_search
         self.search_word = search_word
+        self.search_words = [str(w).strip() for w in (search_words or []) if str(w).strip()]
         self.enable_py = enable_py
         self.enable_js = enable_js
         self.parser_resolver = parser_resolver
+        # 低配机 CPU 排队会把正常源顶到超时；超时源单独用更长预算复测一次，
+        # 只重试 timeout，不给 404/语法错误等永久失败浪费第二次。
+        self.retry_on_timeout = bool(retry_on_timeout)
+        self.retry_timeout = max(int(exec_timeout), int(retry_timeout or exec_timeout))
         # 同 URL 本轮只下一次（drpy2.min.js 这类驱动被上百站点共用，并发准备时会重复请求）
         self._dl_locks: Dict[str, threading.Lock] = {}
         self._dl_lock_guard = threading.Lock()
@@ -280,20 +356,23 @@ class ScriptProbe(BaseProbe):
             "api": api,
             "ext": _normalize_ext(getattr(site, "ext", "")),
             "jar": getattr(site, "jar", "") or "",
+            "searchable": getattr(site, "searchable", None),
         }
 
     # ---------------- 单源执行（子进程 + 超时） ----------------
-    def _run_inline(self, site_dict: dict) -> Tuple[Optional[dict], str]:
+    def _run_inline(self, site_dict: dict, timeout: float | None = None) -> Tuple[Optional[dict], str]:
         """进程不可用时的退化路径：本进程内直接跑（无超时保护）。"""
+        run_timeout = self.exec_timeout if timeout is None else timeout
         prev_cwd = os.getcwd()
         _enter_runtime_cache_dir()
         try:
             from script.vendor.spider_doctor.core.config_loader import SiteDef
             from script.vendor.spider_doctor.core.pipeline import probe_site
 
-            rep = probe_site(SiteDef(**site_dict), timeout=self.exec_timeout,
-                             search_word=self.search_word, do_search=self.do_search)
-            return asdict(rep), ""
+            rep = probe_site(SiteDef(**site_dict), timeout=run_timeout,
+                             search_word=self.search_word, do_search=self.do_search,
+                             search_words=self.search_words)
+            return _plain_snapshot(rep), ""
         except Exception as e:  # noqa: BLE001
             return None, f"{type(e).__name__}: {e}"
         finally:
@@ -303,11 +382,13 @@ class ScriptProbe(BaseProbe):
             except Exception:  # noqa: BLE001
                 pass
 
-    def _run_one(self, site_dict: dict) -> Tuple[Optional[dict], str]:
+    def _run_one(self, site_dict: dict, timeout: float | None = None) -> Tuple[Optional[dict], str]:
+        run_timeout = self.exec_timeout if timeout is None else timeout
         parent_conn, child_conn = _PROCESS_CONTEXT.Pipe(duplex=False)
         p = _PROCESS_CONTEXT.Process(
             target=_site_worker,
-            args=(site_dict, self.exec_timeout, self.search_word, self.do_search, child_conn),
+            args=(site_dict, run_timeout, self.search_word, self.do_search, child_conn,
+                  self.search_words),
         )
         try:
             p.start()
@@ -319,29 +400,42 @@ class ScriptProbe(BaseProbe):
             except Exception:
                 pass
             log_warn(f"[ScriptProbe] 子进程启动失败（{type(e).__name__}），退回进程内执行（无超时保护）")
-            return self._run_inline(site_dict)
+            return self._run_inline(site_dict, timeout=run_timeout)
         child_conn.close()
 
         status: Optional[str] = None
         payload: Any = ""
         child_tail = ""
+        partial: Optional[dict] = None
+        deadline = time.monotonic() + run_timeout
         try:
             # 先收结果再 join：Pipe 由父进程主动读取，不会出现 Queue feeder 被塞满、
             # 子进程阻塞在 put、父进程阻塞在 join 的死锁。
-            if parent_conn.poll(self.exec_timeout):
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    status = "timeout"
+                    payload = f"timeout>{run_timeout}s"
+                    break
+                if not parent_conn.poll(min(0.2, remaining)):
+                    continue
                 try:
                     recv = parent_conn.recv()
-                    if isinstance(recv, tuple) and len(recv) >= 2:
-                        status, payload = recv[0], recv[1]
-                        child_tail = str(recv[2]) if len(recv) > 2 else ""
-                    else:
-                        status, payload = "err", "invalid child payload"
                 except EOFError:
                     status = "err"
                     payload = "子进程提前关闭 Pipe"
-            else:
-                status = "timeout"
-                payload = f"timeout>{self.exec_timeout}s"
+                    break
+                if not (isinstance(recv, tuple) and len(recv) >= 2):
+                    status, payload = "err", "invalid child payload"
+                    break
+                kind = recv[0]
+                if kind == "partial":
+                    if isinstance(recv[1], dict):
+                        partial = recv[1]
+                    continue
+                status, payload = kind, recv[1]
+                child_tail = str(recv[2]) if len(recv) > 2 else ""
+                break
         finally:
             try:
                 parent_conn.close()
@@ -360,8 +454,16 @@ class ScriptProbe(BaseProbe):
                 p.join(1)
 
         if status == "timeout":
+            if partial:
+                partial["partial_timeout"] = True
+                partial["partial_msg"] = str(payload)
+                return partial, f"{payload}（保留已完成步骤）"
             return None, str(payload)
         if status != "ok":
+            if status == "err" and partial:
+                partial["partial_error"] = True
+                partial["partial_msg"] = str(payload)
+                return partial, f"{payload}（保留已完成步骤）"
             msg = str(payload)[:800]
             if child_tail:
                 msg += f"\n--- child output ---\n{child_tail}"
@@ -369,6 +471,16 @@ class ScriptProbe(BaseProbe):
         return payload, ""
 
     # ---------------- 打标 ----------------
+    def _run_with_retry(self, site_key: str, site_dict: dict) -> Tuple[Optional[dict], str]:
+        """低配机超时复测：只对 timeout 增加一次更长预算，永久错误不重试。"""
+        rep, msg = self._run_one(site_dict)
+        if (rep is None and self.retry_on_timeout and self.retry_timeout > self.exec_timeout
+                and "timeout" in (msg or "")):
+            log_warn(f"[ScriptProbe] {site_key} 首次超时，"
+                     f"按低配模式用 {self.retry_timeout}s 复测一次")
+            rep, msg = self._run_one(site_dict, timeout=self.retry_timeout)
+        return rep, msg
+
     def _mark(self, site: CspSite, rep: dict, extra_msg: str = "", kind: str = "") -> str:
         steps = rep.get("steps", []) or []
         info = score.compute(steps)
@@ -384,11 +496,24 @@ class ScriptProbe(BaseProbe):
         site.additional["probe_steps"] = info["steps"]
         site.additional["probe_bits"] = {"u": info["u"], "b": info["b"], "sig": info["sig"]}
         site.additional["probe_usable"] = info["usable"]
+        site.additional["probe_verified"] = info["verified"]
+        site.additional["probe_partial"] = info["partial"]
+        site.additional["probe_partial_reason"] = info.get("partial_reason", "")
+        site.additional["probe_tier"] = info["tier"]
         site.additional["probe_degraded"] = info["degraded"]
         site.additional["probe_level"] = level
         site.additional["probe_ms"] = ms_map
         site.additional["probe_report"] = rep
-        site.additional["probe_status"] = "ok" if info["usable"] else grade.lower()
+        site.additional["probe_status"] = (
+            "timeout_partial" if rep.get("partial_timeout")
+            else ("ok" if info["usable"] else ("partial" if info["partial"] else grade.lower()))
+        )
+        if rep.get("partial_timeout"):
+            site.additional["probe_timeout"] = True
+            site.additional["probe_partial_report"] = True
+        if rep.get("partial_error"):
+            site.additional["probe_partial_error"] = True
+            site.additional["probe_partial_msg"] = rep.get("partial_msg", "")[:200]
         # ---- 第三层（视频测速）素材：pipeline 已回来的真实播放地址 + 线路列表 ----
         play_url = rep.get("play_url") or ""
         play_page_url = rep.get("play_page_url") or ""
@@ -397,7 +522,7 @@ class ScriptProbe(BaseProbe):
         parser_resolved = False
         # 子进程里没有解析器对象；官方平台页在父进程补一次“按 parses.flag 调解析器”。
         if not play_url and play_page_url and self.parser_resolver is not None:
-            got = self.parser_resolver.resolve(play_page_url, timeout=self.exec_timeout)
+            got = self.parser_resolver.resolve_any(play_page_url, timeout=self.exec_timeout)
             if got.get("ok") and got.get("url"):
                 play_url = got["url"]
                 play_mode = "official_parser"
@@ -405,6 +530,12 @@ class ScriptProbe(BaseProbe):
                 parser_resolved = True
         if play_url:
             site.additional["play_url"] = play_url
+            play_headers = rep.get("play_headers") or {}
+            if isinstance(play_headers, dict) and play_headers:
+                site.additional["play_headers"] = {
+                    str(k): str(v) for k, v in play_headers.items()
+                    if str(k).strip() and isinstance(v, (str, int, float, bool))
+                }
             kind = score.classify_play_kind(play_url)
             site.additional["play_kind"] = kind
             site.additional["media_direct"] = (
@@ -448,8 +579,9 @@ class ScriptProbe(BaseProbe):
         site.additional["probe_layers"] = {"deep": "ok" if info["usable"] else grade.lower()}
         load_err = rep.get("load_error") or ""
         site.additional["probe_msg"] = (
-            f"{info['sig']} level={level} grade={grade}"
+            f"{info['sig']} level={level} grade={grade} tier={info['tier']}"
             + (" usable" if info["usable"] else "")
+            + (" partial" if info["partial"] else "")
             + (f" degraded" if info["degraded"] else "")
             + (f" nt={','.join(info['not_tested'])}" if info["not_tested"] else "")
             + (f" | {load_err[:200]}" if load_err else "")
@@ -654,7 +786,7 @@ class ScriptProbe(BaseProbe):
 
         def _job(t: Tuple[int, CspSite, dict, str, bool, str]):
             idx, site, sd, local_path, from_cache, kind = t
-            rep, msg = self._run_one(sd)
+            rep, msg = self._run_with_retry(getattr(site, "key", ""), sd)
             return idx, site, rep, msg, local_path, from_cache, kind
 
         tested_ids: set = set()

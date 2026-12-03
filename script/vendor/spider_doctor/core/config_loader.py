@@ -43,6 +43,7 @@ class SiteDef:
     api: str
     ext: str = ""
     jar: str = ""
+    searchable: int | None = None
 
     @property
     def kind(self) -> str:

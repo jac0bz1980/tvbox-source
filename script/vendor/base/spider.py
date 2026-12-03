@@ -165,6 +165,12 @@ class Spider(metaclass=ABCMeta):
     def liveContent(self, url):
         pass
 
+    def proxy(self, params):
+        return [404, "text/plain", ""]
+
+    def danmaku(self, id, emit):
+        raise NotImplementedError("Spider does not support live danmaku")
+
     def localProxy(self, param):
         """
         如果播放器返回的内容带上本地代理前缀,则自动调用该方法处理
@@ -233,6 +239,64 @@ class Spider(metaclass=ABCMeta):
 
     def getDependence(self):
         return []
+
+    def proxyUrl(self, params=None, local=True):
+        from urllib.parse import urlencode
+
+        params = {} if params is None else dict(params)
+        query = urlencode({"do": "py", "siteKey": getattr(self, "siteKey", ""), **params})
+        return "http://127.0.0.1:9978/proxy?" + query
+
+    def danmakuUrl(self, id):
+        return f"spider://{getattr(self, 'siteKey', '')}/{id}" if id else ""
+
+    def loadSpider(self, name):
+        spider = self.loadModule(name).Spider()
+        for attr in ("net", "local", "js", "dialog"):
+            if hasattr(self, attr):
+                setattr(spider, attr, getattr(self, attr))
+        return spider
+
+    def loadModule(self, name):
+        import os
+        import sys
+        from importlib.machinery import SourceFileLoader
+
+        runtime = getattr(self, "runtime", None)
+        if runtime is not None and hasattr(runtime, "load_reference"):
+            return runtime.load_reference(name)
+        if runtime is not None and hasattr(runtime, "load_module"):
+            return runtime.load_module(name)
+        module = sys.modules.get(type(self).__module__)
+        src_dir = os.path.dirname(os.path.abspath(getattr(module, "__file__", "") or ""))
+        path = os.path.join(src_dir, str(name).replace(".", os.sep) + ".py")
+        if not os.path.isfile(path):
+            root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+            path = os.path.join(root, str(name).replace(".", os.sep) + ".py")
+        return SourceFileLoader(str(name), path).load_module()
+
+    @staticmethod
+    def link(name, target):
+        if not isinstance(target, dict):
+            raise TypeError("link requires a target dict")
+        payload = json.dumps(target, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        return f"[a=cr:{payload}/]{name!s}[/a]"
+
+    @staticmethod
+    def page(items, pg, limit, total=None):
+        pg = max(1, int(pg))
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ValueError("page requires a positive limit")
+        if total is None:
+            total = len(items)
+            items = items[(pg - 1) * limit: pg * limit]
+        return {
+            "list": items,
+            "page": pg,
+            "pagecount": max(1, (total + limit - 1) // limit),
+            "limit": limit,
+            "total": total,
+        }
 
     def regStr(self, reg, src, group=1):
         m = re.search(reg, src)

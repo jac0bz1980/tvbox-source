@@ -11,6 +11,10 @@ FROM python:3.12-slim-bookworm
 # BuildKit 自动注入；用于校验 Node 二进制与目标架构一致（amd64/arm64）
 ARG TARGETARCH
 ARG TARGETPLATFORM
+# 不需要浏览器嗅探时可传 --build-arg INSTALL_PLAYWRIGHT=0 跳过 Chromium 下载和
+# 系统依赖，镜像更小、构建更快；需要 browser_sniff=true 时必须为 1。
+# limit（性能受限）准确率配置（config.limit.ini）保留 browser_sniff=true，因此 compose 传 1。
+ARG INSTALL_PLAYWRIGHT=1
 
 LABEL org.opencontainers.image.title="tvbox-source" \
       org.opencontainers.image.description="TVBox subscription source generator"
@@ -47,7 +51,7 @@ WORKDIR /app
 # 依赖先装，利用层缓存
 COPY script/requirements.txt /app/script/requirements.txt
 RUN pip install --no-cache-dir -r /app/script/requirements.txt \
-    && python -m playwright install --with-deps chromium \
+    && if [ "$INSTALL_PLAYWRIGHT" = "1" ]; then python -m playwright install --with-deps chromium; fi \
     && rm -rf /var/lib/apt/lists/*
 
 # 业务代码（.dockerignore 已排除 output / __pycache__ 等）

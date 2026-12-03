@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -9,6 +10,7 @@ import time
 
 import requests
 
+from script.utils import local_proxy
 from script.utils.url_safety import is_private_host, normalize_url
 
 from .checker import (
@@ -25,8 +27,12 @@ from .checker import (
     extract_play_lines,
     extract_playable_candidates,
     get_list,
+    is_local_proxy_url,
+    local_proxy_request_headers,
     parse_result,
     pick_target,
+    play_response_headers,
+    unwrap_local_proxy,
 )
 from .config_loader import SiteDef
 from .jar_static import resolve_jar, static_check_jar
@@ -46,6 +52,30 @@ _LOGIN_PAGE_RE = re.compile(
     r"验证码|安全验证|访问受限|login\s*(required|needed))", re.I)
 _PAGE_PATH_RE = re.compile(r"(\.html?|\.php|\.asp|\.aspx|\.jsp)$", re.I)
 _MEDIA_PATH_RE = re.compile(r"\.(?:m3u8|mp4|flv|mkv|ts)(?:$|[?#])", re.I)
+
+
+class _ProgressSteps(list):
+    """步骤列表：每 append 一次就把当前 SiteReport 回传给父进程。
+
+    ScriptProbe 的整源超时无法拿到子进程的最终返回值；有了这个钩子，
+    home/category/detail/play/search 每完成一步就会发一条 partial，
+    父进程超时后仍能用已完成步骤按 partial 计分。
+    """
+
+    def __init__(self, report, callback=None):
+        super().__init__()
+        self._report = report
+        self._callback = callback
+
+    def append(self, item):
+        super().append(item)
+        if self._callback is not None:
+            try:
+                self._callback(self._report)
+            except Exception:
+                # 进度回传不能反过来打断真实探测
+                pass
+
 
 
 def _flag_on(value) -> bool:
@@ -71,7 +101,8 @@ def _is_non_media_scheme(url: str) -> bool:
 
 
 def _media_reachable(url: str, timeout: float = 6.0,
-                     validate_body: bool = False) -> tuple[bool, str]:
+                     validate_body: bool = False,
+                     extra_headers: dict | None = None) -> tuple[bool, str]:
     """直链可达性复核：2xx/3xx 或反盗链状态码视为可用，404/410/连接失败视为不可用。
 
     `validate_body=True` 时会读首块正文：
@@ -89,6 +120,8 @@ def _media_reachable(url: str, timeout: float = 6.0,
         "Range": "bytes=0-4095",
         "Accept": "application/vnd.apple.mpegurl,application/octet-stream,*/*",
     }
+    if extra_headers:
+        headers.update({str(k): str(v) for k, v in extra_headers.items()})
     try:
         resp = requests.get(url, headers=headers, timeout=(4, max(4.0, timeout)),
                             stream=True, verify=False, allow_redirects=True)
@@ -126,7 +159,8 @@ def _media_reachable(url: str, timeout: float = 6.0,
         return False, f"{type(e).__name__}: {str(e)[:60]}"
 
 
-def _sniff_page_media(url: str, timeout: float = 6.0) -> tuple[bool, str, str]:
+def _sniff_page_media(url: str, timeout: float = 6.0,
+                      extra_headers: dict | None = None) -> tuple[bool, str, str]:
     """parse/jx 页面 → 嗅探出可播放直链。返回 (ok, media_url, msg)。"""
     url = normalize_url(url)
     if not url:
@@ -134,6 +168,8 @@ def _sniff_page_media(url: str, timeout: float = 6.0) -> tuple[bool, str, str]:
     if is_private_host(url, resolve_dns=True):
         return False, "", "页面地址为私网/本地"
     headers = {"User-Agent": _UA, "Accept": "text/html,*/*"}
+    if extra_headers:
+        headers.update({str(k): str(v) for k, v in extra_headers.items()})
     try:
         resp = requests.get(url, headers=headers, timeout=(4, max(4.0, timeout)),
                             stream=True, verify=False, allow_redirects=True)
@@ -155,12 +191,15 @@ def _sniff_page_media(url: str, timeout: float = 6.0) -> tuple[bool, str, str]:
     media = normalize_url(m.group(0).rstrip(","), base=url)
     if not media:
         return False, "", "嗅探到的媒体地址非法"
-    ok, msg = _media_reachable(media, timeout)
+    ok, msg = _media_reachable(media, timeout, extra_headers=extra_headers)
     return ok, media, msg
 
 
-def _raw_play_url(play_raw) -> str:
-    """取播放返回里的 url 原值，不限协议（token/网盘/私有协议也能拿到）。"""
+def _raw_play_url(play_raw, unwrap: bool = True) -> str:
+    """取播放返回里的 url 原值，不限协议（token/网盘/私有协议也能拿到）。
+
+    `unwrap=False` 时保留原始 9978 proxy 地址，供上层提取代理声明的请求头。
+    """
     doc = parse_result(play_raw)
     if not doc:
         return ""
@@ -185,7 +224,13 @@ def _raw_play_url(play_raw) -> str:
     play_url = str(doc.get("playUrl") or "")
     if real and not real.lower().startswith(("http://", "https://")) and play_url:
         real = play_url + real
-    return real
+    return unwrap_local_proxy(real) if unwrap else real
+
+
+def _media_headers_for_play(play_raw) -> dict:
+    """播放结果里可用于媒体请求的 header：proxy 参数 + playerContent header。"""
+    raw_original = _raw_play_url(play_raw, unwrap=False)
+    return {**local_proxy_request_headers(raw_original), **play_response_headers(play_raw)}
 
 
 def _verify_play(step: StepResult, play_raw: str, ep_url: str,
@@ -205,27 +250,65 @@ def _verify_play(step: StepResult, play_raw: str, ep_url: str,
     parse_on = _flag_on(doc.get("parse"))
     jx_on = _flag_on(doc.get("jx"))
     raw = _raw_play_url(play_raw)
+    raw_original = _raw_play_url(play_raw, unwrap=False)
     media = extract_media_url(play_raw)
+    media_headers = _media_headers_for_play(play_raw)
     page = raw if str(raw or "").lower().startswith(("http://", "https://")) else (ep_url or "")
     play_mode = "parse" if parse_on else ("jx" if jx_on else "direct")
+
+    # 本地 9978 proxy 没有内层 url：桌面探针自己起了 /proxy 服务，
+    # 可以按 siteKey 调源 proxy(params)。能拿到媒体响应就按 play=ok 记；
+    # 服务不可用/源未实现 proxy 时才保持 skipped，避免把代理能力误判为死链。
+    if is_local_proxy_url(raw_original) and raw == raw_original:
+        proxy_url = raw_original
+        proxy_headers = local_proxy_request_headers(proxy_url)
+        try:
+            local_proxy.ensure_started()
+            resp = requests.get(proxy_url, headers=proxy_headers, timeout=max(1.0, timeout), stream=True)
+            try:
+                status = int(resp.status_code or 0)
+                ctype = str(resp.headers.get("Content-Type") or "").lower()
+            finally:
+                resp.close()
+            media_like = ctype.startswith(("video/", "audio/")) or any(
+                token in ctype for token in ("mpegurl", "octet-stream", "mp2t", "dash+xml")
+            )
+            if status == 200 and media_like:
+                return StepResult(
+                    "play", True, step.ms,
+                    detail=f"本地 9978 proxy 命中（{ctype.split(';')[0] or 'media'}）",
+                    sample={"url": proxy_url[:200], "media_direct": False,
+                            "play_mode": "proxy", "proxy_status": status},
+                )
+        except Exception:  # noqa: BLE001
+            pass
+        return StepResult(
+            "play", False, step.ms,
+            detail="本地代理无内层 url，探针无法验证",
+            skipped="本地 proxy 缺少 url 参数",
+            sample={"url": raw_original[:200], "media_direct": False,
+                    "play_mode": play_mode, "proxy_unresolved": True},
+        )
 
     # 1) 官方平台页：先按 parses.flag 调用对应解析器（VIP/DRM 页也走这条）。
     if page and not _is_direct_media(page) and parser_resolver is not None \
             and getattr(parser_resolver, "available", False):
-        got = parser_resolver.resolve(page, timeout=timeout)
+        got = parser_resolver.resolve_any(page, timeout=timeout)
         if got.get("ok") and got.get("url"):
             return StepResult(
                 "play", True, step.ms,
-                detail=f"官方平台解析器 {got.get('parser', '')} 命中",
+                detail=f"解析器 {got.get('parser', '')} 命中（{got.get('platform', '')}）",
                 sample={
                     "url": got["url"], "page_url": page, "media_direct": True,
-                    "play_mode": "official_parser", "parser": got.get("parser", ""),
+                    "play_mode": "official_parser" if got.get("platform") != "generic" else "generic_parser",
+                    "parser": got.get("parser", ""),
                 },
             )
 
     # 2) 明确直链：只有不是网页形态时才直接测；官方 HTML 页不能当直链放行。
     if media and _is_direct_media(media):
-        ok, msg = _media_reachable(media, timeout, validate_body=True)
+        ok, msg = _media_reachable(media, timeout, validate_body=True,
+                                   extra_headers=media_headers)
         if ok:
             return StepResult("play", True, step.ms, detail=f"直链可达 {msg}",
                               sample={"url": media, "page_url": "", "media_direct": True,
@@ -254,7 +337,8 @@ def _verify_play(step: StepResult, play_raw: str, ep_url: str,
                           sample={"media_direct": False, "play_mode": play_mode})
     if media and not _is_page_url(media) and not _is_direct_media(media):
         # 没有媒体后缀、也不是显式网页的 http 地址（例如 /live/123），保留旧行为交给可达性。
-        ok, msg = _media_reachable(media, timeout, validate_body=True)
+        ok, msg = _media_reachable(media, timeout, validate_body=True,
+                                   extra_headers=media_headers)
         if ok:
             return StepResult("play", True, step.ms, detail=f"地址可达 {msg}",
                               sample={"url": media, "page_url": "", "media_direct": True,
@@ -263,7 +347,7 @@ def _verify_play(step: StepResult, play_raw: str, ep_url: str,
                           sample={"url": media, "media_direct": False,
                                   "play_mode": play_mode, "resolver_error": True})
 
-    ok, found, msg = _sniff_page_media(page, timeout)
+    ok, found, msg = _sniff_page_media(page, timeout, extra_headers=media_headers)
     if ok and found:
         return StepResult("play", True, step.ms, detail=f"嗅探直链可达 {msg}",
                           sample={"url": found, "page_url": page, "media_direct": True,
@@ -298,16 +382,22 @@ def default_base_root() -> str:
 
 def probe_site(site: SiteDef, config_jar: str = "", timeout: float = 30.0,
                search_word: str = "爱", do_search: bool = True,
-               base_root: str | None = None, parser_resolver=None) -> SiteReport:
-    """单源真测活。任何一级异常都不中断整体。"""
+               base_root: str | None = None, parser_resolver=None,
+               progress_cb=None, search_words: list[str] | None = None) -> SiteReport:
+    """单源真测活。任何一级异常都不中断整体。
+
+    progress_cb 可选：每完成一个步骤会收到当前 SiteReport；ScriptProbe 用它
+    在整源超时后保留已完成步骤，避免把 partial 结果整条丢掉。
+    """
     rep = SiteReport(key=site.key, name=site.name, kind=site.kind, api=site.api, ext=site.ext)
+    rep.steps = _ProgressSteps(rep, progress_cb)
 
     if site.kind == "py":
         return _probe_dynamic(rep, site, "py", timeout, search_word, do_search, base_root,
-                              parser_resolver=parser_resolver)
+                              parser_resolver=parser_resolver, search_words=search_words)
     if site.kind == "js":
         return _probe_dynamic(rep, site, "js", timeout, search_word, do_search, base_root,
-                              parser_resolver=parser_resolver)
+                              parser_resolver=parser_resolver, search_words=search_words)
     if site.kind == "jar":
         return _probe_jar(rep, site, config_jar)
     rep.load_error = f"不支持的源形态: kind={site.kind} api={site.api[:80]}"
@@ -331,6 +421,8 @@ def _run_play_candidates(play_fn, candidates, timeout: float,
         step = check_play(raw, err, ms)
         if step.ok or step.skipped:
             step = _verify_play(step, raw, ep_url, timeout, parser_resolver=parser_resolver)
+        if isinstance(step.sample, dict):
+            step.sample.setdefault("media_headers", _media_headers_for_play(raw))
         sample = step.sample if isinstance(step.sample, dict) else {}
         tried.append({
             "flag": flag[:24], "url": (ep_url or "")[:140],
@@ -348,15 +440,25 @@ def _run_play_candidates(play_fn, candidates, timeout: float,
     return last or StepResult("play", False, detail="无可用播放线路")
 
 
+def _step_ok(rep: SiteReport, name: str) -> bool:
+    return any(getattr(s, "name", "") == name and bool(getattr(s, "ok", False))
+               for s in (getattr(rep, "steps", None) or []))
+
+
 def _probe_dynamic(rep: SiteReport, site: SiteDef, runtime: str, timeout: float,
                    search_word: str, do_search: bool, base_root: str | None = None,
-                   parser_resolver=None) -> SiteReport:
+                   parser_resolver=None,
+                   search_words: list[str] | None = None) -> SiteReport:
     t0 = time.monotonic()
     try:
         if runtime == "py":
             from ..runtimes.py_runtime import PyRuntime
-            rt = PyRuntime(site.api, site.key, site.ext, timeout=timeout,
-                           base_root=base_root or default_base_root())
+
+            def py_new():
+                return PyRuntime(site.api, site.key, site.ext, timeout=timeout,
+                                 base_root=base_root or default_base_root())
+
+            rt = py_new()
         else:
             from ..runtimes.js_runtime import JsRuntime
             rt = JsRuntime(site.api, site.key, site.ext, timeout=max(timeout, 60))
@@ -366,18 +468,140 @@ def _probe_dynamic(rep: SiteReport, site: SiteDef, runtime: str, timeout: float,
         return rep
 
     rep.load_ms = int((time.monotonic() - t0) * 1000)
+    # 9978 /proxy 的真实服务：无内层 url 时回调当前站点运行时的 proxy(params)。
+    # 端口/地址通过 SD_PROXY_BASE 传给 js 子进程和 Python proxyUrl。
+    local_proxy.ensure_started()
+
+    def proxy_resolver(params: dict):
+        raw, _, err = rt.proxy(params)
+        if err:
+            return [502, "text/plain; charset=utf-8", f"proxy failed: {err}"]
+        try:
+            return json.loads(raw) if isinstance(raw, str) and raw else raw
+        except Exception:  # noqa: BLE001
+            return [200, "text/plain; charset=utf-8", raw]
+
+    local_proxy.register_resolver(site.key, proxy_resolver)
+    # 单步预算：整源 90s 时单步最多 20s，任意一步卡死不会吃完整个 source 预算。
+    step_timeout = max(12.0, min(30.0, float(timeout) * 0.6))
+    deadline = t0 + float(timeout)
     if runtime == "js":
-        return _probe_js(rep, site, rt, search_word, do_search, timeout,
-                         parser_resolver=parser_resolver)
-    try:
-        rt.init(site.ext)
-    except Exception as e:  # noqa: BLE001
-        rep.load_error = f"init 失败: {type(e).__name__}: {e}"
+        try:
+            return _probe_js(rep, site, rt, search_word, do_search, timeout,
+                             parser_resolver=parser_resolver, search_words=search_words)
+        finally:
+            try:
+                local_proxy.unregister_resolver(site.key)
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                rt.destroy()
+            except Exception:  # noqa: BLE001
+                pass
+
+    # init 也可能因源在 init 里做登录/拉密钥而超时；第一次超时换新运行时重试一次。
+    init_err = None
+    for attempt in range(2):
+        try:
+            cap = max(1.0, deadline - time.monotonic())
+            if getattr(rt, "call_timeout", None):
+                rt.call_timeout = min(float(rt.call_timeout), cap)
+            rt.init(site.ext)
+            init_err = None
+            break
+        except Exception as e:  # noqa: BLE001
+            init_err = e
+            if attempt == 0 and "RuntimeTimeout" in str(e):
+                log.warning("py init 超时，重启运行时重试（source=%s）", site.key)
+                try:
+                    rt.destroy()
+                except Exception:  # noqa: BLE001
+                    pass
+                try:
+                    rt = py_new()
+                except Exception as new_error:  # noqa: BLE001
+                    init_err = new_error
+                    break
+                continue
+            break
+    if init_err is not None:
+        rep.load_error = f"init 失败: {type(init_err).__name__}: {init_err}"
+        try:
+            local_proxy.unregister_resolver(site.key)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            rt.destroy()
+        except Exception:  # noqa: BLE001
+            pass
         return rep
 
+    # searchable=0 表示客户端搜索入口关闭；此时不要把 search 当成失败，
+    # 否则 detail/play 已验证的源会被硬压到 630 以下。后面显式补一个 nt 步骤。
+    do_search = bool(do_search and getattr(site, "searchable", None) != 0)
+
+    def py_call(method: str, *args):
+        """调用 py 源码；单步 RuntimeTimeout 时重启一次运行时并重试该步。
+
+        FongMi 每个源有独立运行时，单次调用卡死不该把后续 category/detail/search
+        全部判死。这里丢旧实例、重新加载并 init，然后只重试当前步骤；重启失败
+        才保留原超时错误，由 checker 标记 skipped。
+        单步同时受 step_timeout 与整源 deadline 限制，避免重启/重试越过总预算。
+        """
+        nonlocal rt
+        remaining = deadline - time.monotonic()
+        if remaining <= 2.0:
+            return None, 0, "RuntimeTimeout: 整源预算已耗尽"
+        effective = min(step_timeout, remaining)
+        old_call_timeout = getattr(rt, "call_timeout", None)
+        if old_call_timeout:
+            rt.call_timeout = min(float(old_call_timeout), effective)
+        try:
+            result = getattr(rt, method)(*args)
+        finally:
+            if old_call_timeout:
+                rt.call_timeout = old_call_timeout
+        err = str(result[2] or "")
+        if "RuntimeTimeout" not in err:
+            return result
+        # 剩余预算不足以再跑一轮 init + 同一步时，保留这次超时，后续步骤会快速
+        # 返回 broken，不再无限重启。
+        if deadline - time.monotonic() <= step_timeout * 1.3:
+            return result
+        log.warning("py 步骤 %s 超时，重启运行时重试（source=%s）", method, site.key)
+        try:
+            rt.destroy()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            rt = py_new()
+            cap = max(1.0, deadline - time.monotonic())
+            if getattr(rt, "call_timeout", None):
+                rt.call_timeout = min(float(rt.call_timeout), cap)
+            rt.init(site.ext)
+        except Exception as e:  # noqa: BLE001
+            log.warning("py 运行时重启失败，保留超时结果: %s", e)
+            return result
+        if deadline - time.monotonic() <= 2.0:
+            return result
+        retry_old = getattr(rt, "call_timeout", None)
+        if retry_old:
+            rt.call_timeout = min(float(retry_old), min(step_timeout, deadline - time.monotonic()))
+        try:
+            return getattr(rt, method)(*args)
+        finally:
+            if retry_old:
+                rt.call_timeout = retry_old
+
     # ---- 级 1：home ----
-    home_raw, home_ms, home_err = rt.home_content(True)
-    video_raw, video_ms, video_err = rt.home_video_content()
+    home_raw, home_ms, home_err = py_call("home_content", True)
+    # homeContent 已给出 class/list 时，homeVideoContent 只影响首页推荐位，
+    # 对分类/详情链路没有价值；低配源上它经常是最慢的一步，直接跳过可省 15~20s。
+    home_doc = parse_result(home_raw) or {}
+    if get_list(home_doc) or home_doc.get("class"):
+        video_raw, video_ms, video_err = "", 0, None
+    else:
+        video_raw, video_ms, video_err = py_call("home_video_content")
     h = check_home(home_raw, video_raw, home_err, video_err, home_ms, video_ms)
     rep.steps.append(h)
 
@@ -386,20 +610,38 @@ def _probe_dynamic(rep: SiteReport, site: SiteDef, runtime: str, timeout: float,
     if get_list(vdoc):
         doc = {**doc, "list": get_list(vdoc)}
     classes = doc.get("class") or []
-    if h.ok and not classes:
-        # home 有数据但没 class：首页本身可用，只是进不了分类——不判死，交给 search 兜底
-        h.ok = False
-        h.error = "home 无 class，改走 search 兜底"
+    # home 有 list 但没 class：首页可展示，分类层会 skipped，仍可走 search 兜底；
+    # check_home 已把这种形态记为 ok + home_list_only，不再在这里强制降级。
 
     # ---- 级 2：category（home/class 可用才测；取不到就降级，不再整个中断） ----
     cat_items: list = []
     if h.ok and classes:
-        tid = str(classes[0].get("type_id") or "")
-        cat_raw, cat_ms, cat_err = rt.category_content(tid, "1", {})
-        c = check_category(cat_raw, cat_err, cat_ms)
-        rep.steps.append(c)
-        if c.ok:
-            cat_items = get_list(parse_result(cat_raw))
+        # 第一个分类经常是空壳（公告/最近更新），只测 classes[0] 会把有内容的
+        # 源误判成 category fail。最多试 3 个，拿到第一条可用条目即停。
+        final_cat = None
+        for cls in classes[:3]:
+            tid = str(cls.get("type_id") or "").strip()
+            if not tid:
+                continue
+            cat_raw, cat_ms, cat_err = py_call("category_content", tid, "1", {})
+            final_cat = check_category(cat_raw, cat_err, cat_ms)
+            if final_cat.ok:
+                items = get_list(parse_result(cat_raw))
+                if items:
+                    cat_items = items
+                    break
+            elif "RuntimeTimeout" in str(final_cat.error or ""):
+                # 运行时已经 broken，换下一个分类只会立即失败；保留本次超时结果。
+                break
+        if final_cat is not None:
+            if not cat_items and final_cat.ok:
+                final_cat.ok = False
+                final_cat.error = "前 3 个分类均无条目"
+            rep.steps.append(final_cat)
+        else:
+            rep.steps.append(StepResult(
+                "category", False, skipped="home class 无有效 type_id",
+            ))
     else:
         rep.steps.append(StepResult(
             "category", False,
@@ -411,7 +653,7 @@ def _probe_dynamic(rep: SiteReport, site: SiteDef, runtime: str, timeout: float,
     folder_mode = note.startswith("folder")
     search_step = None
     if not vid and do_search:
-        s_raw, s_ms, s_err = rt.search_content(search_word, False)
+        s_raw, s_ms, s_err = py_call("search_content", search_word, False)
         search_step = check_search(s_raw, s_err, s_ms)
         rep.steps.append(search_step)
         vid, note = pick_target(get_list(parse_result(s_raw)))
@@ -423,7 +665,7 @@ def _probe_dynamic(rep: SiteReport, site: SiteDef, runtime: str, timeout: float,
         rep.steps.append(StepResult("detail", False, skipped=f"无可用条目（{note or 'category/search 均无结果'}）"))
         rep.steps.append(StepResult("play", False, skipped="detail 未执行"))
     else:
-        det_raw, det_ms, det_err = rt.detail_content([vid])
+        det_raw, det_ms, det_err = py_call("detail_content", [vid])
         d = check_detail(det_raw, det_err, det_ms, folder_mode)
         d.detail = f"{note} → {d.detail}"
         rep.steps.append(d)
@@ -438,7 +680,7 @@ def _probe_dynamic(rep: SiteReport, site: SiteDef, runtime: str, timeout: float,
                 rep.steps.append(StepResult("play", False, detail="detail 中无可播放集"))
             else:
                 ps = _run_play_candidates(
-                    lambda f, e: rt.player_content(f, e, []), cands, timeout, rep.play_tried,
+                    lambda f, e: py_call("player_content", f, e, []), cands, timeout, rep.play_tried,
                     parser_resolver=parser_resolver)
                 rep.steps.append(ps)
                 rep.play_url = (ps.sample or {}).get("url", "") if ps.ok else ""
@@ -446,6 +688,7 @@ def _probe_dynamic(rep: SiteReport, site: SiteDef, runtime: str, timeout: float,
                 rep.play_page_url = sample.get("page_url", "") or (cands[0][1] if ps.skipped else "")
                 rep.play_mode = sample.get("play_mode", "")
                 rep.play_parser = sample.get("parser", "")
+                rep.play_headers = sample.get("media_headers") or {}
                 rep.sniff_required = not rep.play_url and bool(rep.play_page_url)
                 if ps.ok:
                     rep.media_direct = bool(sample.get("media_direct", True))
@@ -454,39 +697,76 @@ def _probe_dynamic(rep: SiteReport, site: SiteDef, runtime: str, timeout: float,
 
     # ---- 级 5：search（与 detail 独立，detail 挂了也要测；前面已兜底跑过就不再重复） ----
     if do_search and search_step is None:
-        s_raw, s_ms, s_err = rt.search_content(search_word, False)
-        rep.steps.append(check_search(s_raw, s_err, s_ms))
+        # 首个搜索词空列表时，若 detail/play 已经实测通过，再用备用词试一次：
+        # 这类源不是搜索失效，而是默认词命中不了；对前两步都没过的源不再多花预算。
+        words = [search_word]
+        if _step_ok(rep, "detail") and _step_ok(rep, "play"):
+            words += [w for w in (search_words or []) if w and w != search_word]
+        last_step = None
+        for word in dict.fromkeys(words):
+            s_raw, s_ms, s_err = py_call("search_content", word, False)
+            last_step = check_search(s_raw, s_err, s_ms)
+            if last_step.ok or (last_step.sample or {}).get("search_outcome") != "empty":
+                break
+        if last_step is not None:
+            rep.steps.append(last_step)
+    elif not do_search and search_step is None:
+        rep.steps.append(StepResult("search", False, skipped="searchable=0，未测搜索"))
+    try:
+        local_proxy.unregister_resolver(site.key)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        rt.destroy()
+    except Exception:  # noqa: BLE001
+        pass
     return rep
 
 
 # ---------------- js 批量测活 ----------------
-# JsRuntime 是批量协议：每轮 flush 一个新 runner 进程，跨 flush 不保留源内存状态
+# JsRuntime 是常驻 runner 协议：同一站点的 init 状态、cookie、local 和模块级变量
+# 跨调用保留，因此 _probe_js 只在开头 init 一次。
 # （init 里拉取的密钥/模块级变量会丢）。因此 js 的多步调用必须按依赖分批，
 # 每批以 init 开头、批内用 call_many 一次往返完成，批间结果回填下一批参数。
 
 def _probe_js(rep: SiteReport, site: SiteDef, rt, search_word: str, do_search: bool,
-              timeout: float = 30.0, parser_resolver=None) -> SiteReport:
+              timeout: float = 30.0, parser_resolver=None,
+              search_words: list[str] | None = None) -> SiteReport:
     from ..runtimes.js_runtime import JsRuntimeError
 
-    def batch(calls: list[tuple[str, dict]]) -> list[dict]:
+    do_search = bool(do_search and getattr(site, "searchable", None) != 0)
+    init_call = ("init", {"api": site.api, "siteKey": site.key, "ext": site.ext or ""})
+
+    def _transport_error(err: object) -> bool:
+        text = str(err or "")
+        return any(marker in text for marker in ("超时", "已退出", "broken", "stdin 不可用"))
+
+    def batch(calls: list[tuple[str, dict]], retry: bool = True) -> list[dict]:
         try:
             return rt.call_many(calls)
         except JsRuntimeError as e:
+            # runner 超时/退出是传输层问题，不代表源本身失效；重置进程后
+            # 带上 init 重放当前这一批，避免后续 category/detail/search 全部判死。
+            if retry and _transport_error(e):
+                log.warning("js runner 异常，重置后重试当前批次（source=%s）: %s", site.key, e)
+                try:
+                    rt.reset()
+                except Exception as reset_error:  # noqa: BLE001
+                    log.warning("js runner 重置失败: %s", reset_error)
+                retry_calls = list(calls)
+                if not retry_calls or retry_calls[0][0] != "init":
+                    retry_calls.insert(0, init_call)
+                return batch(retry_calls, retry=False)
             # 整批失败：为每个调用生成失败占位，错误由各 check_* 呈现
             n = len(calls)
             return [{"raw": "", "ms": 0, "err": str(e)}] * n
 
     def one(fn: str, args: list) -> dict:
-        """init + 单个调用（每个 flush 必须以 init 开头，跨 flush 不保留源状态）。"""
-        r = batch([
-            ("init", {"api": site.api, "siteKey": site.key, "ext": site.ext or ""}),
-            ("call", {"fn": fn, "args": args}),
-        ])
-        if r[0].get("err"):
-            return {"raw": "", "ms": 0, "err": f"init 失败: {r[0]['err']}"}
-        return r[1]
+        """单次调用；init 只在开头执行一次，后续复用常驻 runner 状态。"""
+        r = batch([("call", {"fn": fn, "args": args})])
+        return r[0] if r else {"raw": "", "ms": 0, "err": "runner 无响应"}
 
-    # ---- 批 1：init + home + homeVod ----
+    # ---- 批 1：init（只一次）+ home + homeVod ----
     r1 = batch([
         ("init", {"api": site.api, "siteKey": site.key, "ext": site.ext or ""}),
         ("call", {"fn": "home", "args": [True]}),
@@ -505,19 +785,34 @@ def _probe_js(rep: SiteReport, site: SiteDef, rt, search_word: str, do_search: b
     if get_list(vdoc):
         doc = {**doc, "list": get_list(vdoc)}
     classes = doc.get("class") or []
-    if h.ok and not classes:
-        h.ok = False
-        h.error = "home 无 class，改走 search 兜底"
+    # 同上：list-only home 是可用形态，不再强制 h.ok=False。
 
     # ---- 级 2：category（失败只降级，不中断） ----
     cat_items: list = []
     if h.ok and classes:
-        tid = str(classes[0].get("type_id") or "")
-        cat_r = one("category", [tid, "1", True, {}])
-        c = check_category(cat_r.get("raw") or "", cat_r.get("err"), cat_r.get("ms", 0))
-        rep.steps.append(c)
-        if c.ok:
-            cat_items = get_list(parse_result(cat_r.get("raw") or ""))
+        final_cat = None
+        for cls in classes[:3]:
+            tid = str(cls.get("type_id") or "").strip()
+            if not tid:
+                continue
+            cat_r = one("category", [tid, "1", True, {}])
+            final_cat = check_category(cat_r.get("raw") or "", cat_r.get("err"), cat_r.get("ms", 0))
+            if final_cat.ok:
+                items = get_list(parse_result(cat_r.get("raw") or ""))
+                if items:
+                    cat_items = items
+                    break
+            elif "RuntimeTimeout" in str(final_cat.error or ""):
+                break
+        if final_cat is not None:
+            if not cat_items and final_cat.ok:
+                final_cat.ok = False
+                final_cat.error = "前 3 个分类均无条目"
+            rep.steps.append(final_cat)
+        else:
+            rep.steps.append(StepResult(
+                "category", False, skipped="home class 无有效 type_id",
+            ))
     else:
         rep.steps.append(StepResult(
             "category", False,
@@ -529,7 +824,7 @@ def _probe_js(rep: SiteReport, site: SiteDef, rt, search_word: str, do_search: b
     folder_mode = note.startswith("folder")
     search_step = None
     if not vid and do_search:
-        s_r = one("search", [search_word, False])
+        s_r = one("search", [search_word, False, "1"])
         search_step = check_search(s_r.get("raw") or "", s_r.get("err"), s_r.get("ms", 0))
         rep.steps.append(search_step)
         vid, note = pick_target(get_list(parse_result(s_r.get("raw") or "")))
@@ -540,7 +835,7 @@ def _probe_js(rep: SiteReport, site: SiteDef, rt, search_word: str, do_search: b
         rep.steps.append(StepResult("detail", False, skipped=f"无可用条目（{note or 'category/search 均无结果'}）"))
         rep.steps.append(StepResult("play", False, skipped="detail 未执行"))
     else:
-        d_r = one("detail", [vid])
+        d_r = one("detail", [[vid]])
         d = check_detail(d_r.get("raw") or "", d_r.get("err"), d_r.get("ms", 0), folder_mode)
         d.detail = f"{note} → {d.detail}"
         rep.steps.append(d)
@@ -553,16 +848,14 @@ def _probe_js(rep: SiteReport, site: SiteDef, rt, search_word: str, do_search: b
             if cands:
                 # play（最多 2 条不同线路）与 search 合批，只启动一次 runner；
                 # 两条 play 在同一批里执行，但判定按顺序"第一条通过即停"，后面的结果忽略。
-                calls: list[tuple[str, dict]] = [
-                    ("init", {"api": site.api, "siteKey": site.key, "ext": site.ext or ""}),
-                ]
+                calls: list[tuple[str, dict]] = []
                 calls.extend(("call", {"fn": "play", "args": [flag, ep, []]}) for flag, ep in cands)
                 need_search = bool(do_search and search_step is None)
                 if need_search:
-                    calls.append(("call", {"fn": "search", "args": [search_word, False]}))
+                    calls.append(("call", {"fn": "search", "args": [search_word, False, "1"]}))
                 r = batch(calls)
                 for i, (flag, ep_url) in enumerate(cands, start=1):
-                    play_r = r[i] if i < len(r) else {}
+                    play_r = r[i - 1] if i - 1 < len(r) else {}
                     ps = check_play(play_r.get("raw") or "", play_r.get("err"), play_r.get("ms", 0))
                     if ps.ok or ps.skipped:
                         ps = _verify_play(ps, play_r.get("raw") or "", ep_url, timeout,
@@ -584,12 +877,23 @@ def _probe_js(rep: SiteReport, site: SiteDef, rt, search_word: str, do_search: b
                 rep.play_page_url = sample.get("page_url", "") or (cands[0][1] if ps.skipped else "")
                 rep.play_mode = sample.get("play_mode", "")
                 rep.play_parser = sample.get("parser", "")
+                rep.play_headers = sample.get("media_headers") or {}
                 rep.sniff_required = not rep.play_url and bool(rep.play_page_url)
                 if ps.ok:
                     rep.media_direct = bool(sample.get("media_direct", True))
                 if need_search:
-                    s_r = r[len(cands) + 1]
-                    rep.steps.append(check_search(s_r.get("raw") or "", s_r.get("err"), s_r.get("ms", 0)))
+                    s_r = r[len(cands)]
+                    last = check_search(s_r.get("raw") or "", s_r.get("err"), s_r.get("ms", 0))
+                    if ((last.sample or {}).get("search_outcome") == "empty"
+                            and _step_ok(rep, "detail") and _step_ok(rep, "play")):
+                        for word in (search_words or []):
+                            if not word or word == search_word:
+                                continue
+                            last_r = one("search", [word, False, "1"])
+                            last = check_search(last_r.get("raw") or "", last_r.get("err"), last_r.get("ms", 0))
+                            if last.ok or (last.sample or {}).get("search_outcome") != "empty":
+                                break
+                    rep.steps.append(last)
                     search_step = True   # 标记已测，避免后面重复
             else:
                 rep.steps.append(StepResult("play", False, detail="detail 中无可播放集"))
@@ -598,8 +902,19 @@ def _probe_js(rep: SiteReport, site: SiteDef, rt, search_word: str, do_search: b
 
     # ---- 级 5：search（与 detail 独立；前面已测就不重复） ----
     if do_search and search_step is None:
-        s_r = one("search", [search_word, False])
-        rep.steps.append(check_search(s_r.get("raw") or "", s_r.get("err"), s_r.get("ms", 0)))
+        words = [search_word]
+        if _step_ok(rep, "detail") and _step_ok(rep, "play"):
+            words += [w for w in (search_words or []) if w and w != search_word]
+        last = None
+        for word in dict.fromkeys(words):
+            s_r = one("search", [word, False, "1"])
+            last = check_search(s_r.get("raw") or "", s_r.get("err"), s_r.get("ms", 0))
+            if last.ok or (last.sample or {}).get("search_outcome") != "empty":
+                break
+        if last is not None:
+            rep.steps.append(last)
+    elif not do_search and search_step is None:
+        rep.steps.append(StepResult("search", False, skipped="searchable=0，未测搜索"))
     return rep
 
 
@@ -631,13 +946,14 @@ def _probe_jar(rep: SiteReport, site: SiteDef, config_jar: str) -> SiteReport:
 
 def probe_many(sites: list[SiteDef], config_jar: str = "", timeout: float = 30.0,
                search_word: str = "爱", do_search: bool = True, continue_on_error: bool = True,
-               base_root: str | None = None):
+               base_root: str | None = None, search_words: list[str] | None = None):
     """批量测活，生成器逐个产出 SiteReport。"""
     for site in sites:
         try:
             rep = probe_site(site, config_jar=config_jar, timeout=timeout, search_word=search_word,
-                             do_search=do_search, base_root=base_root)
+                             do_search=do_search, base_root=base_root, search_words=search_words)
         except Exception as e:  # noqa: BLE001
             log.exception("probe %s 异常", site.key)
             rep = SiteReport(key=site.key, name=site.name, kind=site.kind, api=site.api, load_error=f"{type(e).__name__}: {e}")
         yield rep
+

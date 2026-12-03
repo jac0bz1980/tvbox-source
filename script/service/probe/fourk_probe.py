@@ -1,25 +1,24 @@
 """4K 线路探测（FourKProbe）。
 
-输入视频怎么来（三级来源）：
+4K 实测主路径使用片名搜索：
 
-1. 已有素材：SiteProbe 产出的 `play_candidates_all`（所有线路/剧集的原始引用），
-   兼容旧字段 `play_lines`（每条线路首集）。优先取 flag/剧集名带 4K/2160/UHD/HDR
-   的线路，并把同一线路的首集、中间集、末集都纳入抽样；
-2. CMS 站点补采：若没有 4K 标记线路，用站点 api 走
-   `ac=list` → 找分类名含 4K 的 type_id → `ac=detail&t=<id>&pg=1` 取该分类首个影片
-   → `ac=detail&ids=<vod_id>` 取播放线路。这是真正“4K 分类里的片子”，
-   比拿首页样本第一条更准；py/js/jar/t4 没有统一的分类协议，只能用第 1 级素材。
-3. 片名补采（可选）：现有素材探测不到 4K 时，按 config.ini `4k_test_titles`
-   的片名列表走 `search(片名) → detail → 全部线路`，优先 4K 标记线路，
-   命中第一条实测 4K 即停止。适用 CMS JSON、T4 remote、py/js；jar/direct 不适用。
-4. 过滤策略（在候选线路构建前执行）：
-   - CMS 站点整站不参与 4K 探测；历史 `4k_status=ok` 的结果只保留导出，不再重测。
-   - py/js 只过滤线路：线路名命中 `4k_line_exclude_keywords` 的线路全部剧集
-     不进入探测；线路名带 4K 标签或历史 `4k_lines` 的线路无条件保留。
+- 读取 config.ini `4k_test_titles` 的片名列表；
+- CMS JSON / T4 remote 走 `search(片名) → detail → 全部线路`；
+- py/js 走运行时 `search(片名) → detail`；
+- 命中一条实测宽度 >= min_width 的线路即停止；
+- 片名搜索是唯一主路径，不从 `play_candidates_all` / `play_lines` 取首个影片做候选，
+  也不走 CMS 4K 分类或首页列表兜底；只有片名搜索（含详情线路）未确认 4K 时，
+  才用 pipeline 已缓存的单条 `play_url` 做最后兜底（可用 `4k_last_fallback` 关闭）。
+  站点详情里的 4K 标签只用于导出标记和候选排序，不代表实测结果。
 
-先对候选线路按 FongMi 约定做 fresh resolve：py/js 调用 `playerContent(flag, ep_raw)`；
-返回 parse/jx 页面时再走官方解析器或页面嗅探，只有拿到真实 m3u8/mp4 直链后才交给
-media_open 读分辨率；命中一条实测 4K 即停止。
+过滤策略（在候选线路构建前执行）：
+- CMS 站点整站不参与 4K 探测；历史 `4k_status=ok` 的结果只保留导出，不再重测。
+- py/js 只过滤线路：线路名命中 `4k_line_exclude_keywords` 的线路全部剧集
+  不进入探测；线路名带 4K 标签或历史 `4k_lines` 的线路无条件保留。
+
+片名详情里的播放页/解析页会先做 fresh resolve：py/js 调用
+`playerContent(flag, ep_raw)`；返回 parse/jx 页面时再走官方解析器或页面嗅探，
+只有拿到真实 m3u8/mp4 直链后才交给 media_open 读分辨率；命中一条实测 4K 即停止。
 不增删站点；「线路有 4K 标记」与「实测确认 4K」分开两个字段：
 
     additional["has_4k_label"] bool     线路名/剧集名里是否带 4K 标记（只代表命名，不代表实测）
@@ -29,15 +28,20 @@ media_open 读分辨率；命中一条实测 4K 即停止。
     additional["4k_status"]   str       ok / label_only / none / no_media /
                                         resolver_error / unsupported_encoding /
                                         insufficient_sample / ffprobe_missing / error
-    additional["4k_source"]   str       category:<分类名> / title:<片名> / lines / sample
-    additional["4k_title_hit"] str      命中的测试片名（仅片名补采命中时）
-    additional["4k_title_tried"] list   每个片名的 search/detail 状态，便于排查
-    additional["4k_lines_total"] int    详情线路总数（来自 play_candidates_all）
-    additional["4k_candidates_total"] int 候选剧集数
+    additional["4k_source"]   str       title:<片名> / fallback:play_url
+    additional["4k_title_hit"] str      命中的测试片名（仅片名命中时）
+    additional["4k_title_tried"] list   每个片名的 search/detail 状态和匹配审计字段
+    additional["4k_confidence"] str     confirmed / probable / possible / absent / unknown
+    additional["4k_verdict"]  str     confirmed / absent / unconfirmed / skipped
+                                        （unconfirmed = 采样不足/解析失败/无媒体，不能当作“没有 4K”）
+    additional["4k_sample_quality"] str sufficient / low / none
+    additional["4k_failure_stage"] str  search/detail/resolve/open/sample/ffprobe/...
+    additional["4k_lines_total"] int    站点原有详情线路总数（仅统计，不参与候选）
+    additional["4k_candidates_total"] int 片名详情候选剧集数
     additional["4k_candidates_tested"] int 实际进入 ffprobe 的候选数
     additional["4k_resolve_failed"] int 无法得到 http 地址的候选数
     additional["4k_budget_skipped"] int 单站时间预算跳过的候选数
-    additional["4k_coverage"] float     实测候选 / 候选总数，用于判断是否只测了一条
+    additional["4k_coverage"] float     实测候选 / 候选总数
     additional["max_width"]   int       实测最大宽度（便于排查）
     additional["max_height"]  int       实测最大高度（仅记录，不作判定）
 """
@@ -65,9 +69,25 @@ from script.utils.play_url_helper import (
 from script.service.probe.video_probe import sniff_media_url
 
 LEVEL_4K = 700
-K4_KEYWORDS = ("4k", "2160", "uhd", "hdr", "臻享", "臻彩", "蓝光", "超清", "原画", "高码",
-               "zijian", "zj", "高码云", "联通云", "移动云", "天翼云")
+# 强标签：基本可认为线路名明确宣称 4K。
+K4_STRONG_KEYWORDS = ("4k", "2160", "uhd")
+# 中标签：可能是高码/蓝光，但也可能只是 1080P 高码。
+K4_MEDIUM_KEYWORDS = ("hdr", "臻享", "臻彩", "蓝光", "原画", "高码")
+# 弱标签：只能说明“高清热门/云盘”，不能作为 4K 依据。
+K4_WEAK_KEYWORDS = ("超清", "zijian", "zj", "高码云", "联通云", "移动云", "天翼云")
+K4_KEYWORDS = tuple(dict.fromkeys(
+    K4_STRONG_KEYWORDS + K4_MEDIUM_KEYWORDS + K4_WEAK_KEYWORDS
+))
 MIN_WIDTH = 3000      # 实测宽度 >=3000 才判 4K（高度只在横屏/竖屏差异大时不可靠，不参与判定）
+MIN_OPENED_SAMPLE = 2  # 未命中时至少打开 2 条，才允许判定 label_only / none
+# 片名允许的“版本后缀”：空枪2、空枪第二季、空枪剧场版；空枪行动这类不同片名不接受。
+_TITLE_EDITION_SUFFIX_RE = re.compile(
+    r"^(?:\d{1,2}|第[一二三四五六七八九十0-9]{1,3}[季部集篇]|"
+    r"上|下|前传|续集|续|电影版|剧场版|特别篇|完结篇|最终章|"
+    r"4k|2160|uhd|hdr|蓝光|高清|超清|国语|粤语|中字|双语|"
+    r"完整版|未删减|加长版|电影|电视剧|动漫|动画)$",
+    re.I,
+)
 # 4K 线路过滤：CMS 采集站常见的线路名/技术标识。只作用于 py/js 的线路，
 # 不整站跳过；命中后该线路的全部剧集都不进入 4K 探测。
 # 注意：这里不含 `蓝光/超清`，避免把普通 1080P 线路误当成 4K 标签而保留。
@@ -197,6 +217,29 @@ def _is_4k_name(name: str) -> bool:
     return any(k in low for k in K4_KEYWORDS)
 
 
+def _line_4k_tier(line: dict) -> str:
+    """线路名的 4K 置信分层：strong / medium / weak / none。
+
+    只做命名分层，不参与“是否 4K”的最终判定；最终仍由 ffprobe width 决定。
+    """
+    text = _norm_match_text(line.get("flag"))
+    eps = line.get("eps") or []
+    if isinstance(eps, list):
+        text += " " + " ".join(_norm_match_text(n) for n in eps)
+    if any(k in text for k in K4_STRONG_KEYWORDS):
+        return "strong"
+    # 云盘/超清/zijian 的“高码”只是云盘转码标记，先于普通“高码”判为弱标签。
+    if any(k in text for k in K4_WEAK_KEYWORDS):
+        return "weak"
+    if any(k in text for k in K4_MEDIUM_KEYWORDS):
+        return "medium"
+    return "none"
+
+
+def _line_tier_rank(tier: str) -> int:
+    return {"strong": 0, "medium": 1, "weak": 2, "none": 3}.get(tier, 3)
+
+
 def _norm_title(name: str) -> str:
     """片名归一化：去掉括号注释、年份、标点和空白，便于搜索命中。"""
     text = str(name or "").strip().lower()
@@ -206,7 +249,12 @@ def _norm_title(name: str) -> str:
 
 
 def _pick_title_vod(items: List[Any], title: str, recent_years: int = 2) -> tuple:
-    """从搜索结果中挑最像目标片名的条目，返回 (vod, note)。"""
+    """从搜索结果中挑最像目标片名的条目，返回 (vod, note)。
+
+    只接受归一化后的完全相等，或“目标片名 + 允许的版本后缀”（空枪2 /
+    空枪第二季 / 空枪剧场版）。不再接受 `目标名 in 结果名` 的任意子串，
+    避免 `空枪行动` 这类不同片名被误当成目标片名。
+    """
     best, best_score, best_note = None, 0, ""
     target = _norm_title(title)
     if not target:
@@ -224,13 +272,14 @@ def _pick_title_vod(items: List[Any], title: str, recent_years: int = 2) -> tupl
         name_norm = _norm_title(name)
         if not name_norm:
             continue
+        match_type = ""
         if name_norm == target:
-            score = 100
-        elif target in name_norm:
-            score = 80
-        elif name_norm in target and len(name_norm) >= 2:
-            score = 60
-        else:
+            score, match_type = 100, "exact"
+        elif name_norm.startswith(target):
+            suffix = name_norm[len(target):]
+            if suffix and _TITLE_EDITION_SUFFIX_RE.match(suffix):
+                score, match_type = 90, "edition"
+        if not match_type:
             continue
         year = 0
         year_text = str(vod.get("vod_year") or "")
@@ -244,8 +293,11 @@ def _pick_title_vod(items: List[Any], title: str, recent_years: int = 2) -> tupl
         if _is_4k_name(remarks) or _is_4k_name(name):
             score += 5
         if score > best_score:
+            vod["_match_score"] = score
+            vod["_match_type"] = match_type
+            vod["_match_year"] = year
             best, best_score = vod, score
-            best_note = f"{name[:24]} year={year or '?'}"
+            best_note = f"{name[:24]} year={year or '?'} match={match_type}"
     return best, best_note or "未匹配到目标片名"
 
 
@@ -299,12 +351,14 @@ def _is_media_url(url: str) -> bool:
 
 
 def _line_priority(line: dict) -> tuple:
-    """4K/高码标签优先；同标签内直链优先、剧集名带 4K 的优先。"""
+    """4K 强标签优先，其次中/弱标签；同标签内直链优先、剧集名带 4K 的优先。"""
     url = str(line.get("url") or line.get("ep_raw") or "").lower().split("?")[0]
+    tier = _line_4k_tier(line)
     return (
-        0 if _line_has_4k(line) else 1,
+        _line_tier_rank(tier),
         0 if _is_media_url(url) or is_http(url) else 1,
-        0 if any(_is_4k_name(str(n)) for n in (line.get("eps") or [])) else 1,
+        0 if any(_line_4k_tier({"flag": str(n)}) == "strong"
+                 for n in (line.get("eps") or [])) else 1,
     )
 
 
@@ -312,6 +366,21 @@ def _line_key(line: dict) -> str:
     """去重键：必须保留原始集引用，不能把不同线路的同一个空 URL 合成一条。"""
     raw = str(line.get("ep_raw") or line.get("url") or "")
     return f"{line.get('flag') or ''}|{line.get('line_index') or ''}|{raw}"
+
+
+def _media_dedup_key(url: str) -> str:
+    """按 host/path 去重；忽略 token/签名 query。
+
+    同一 CDN 路径下大量镜像线路只是 query 中 token 不同，逐个 ffprobe 只会
+    消耗预算，不能提高 4K 命中率。原始 ep 引用仍保留在候选里，这里只影响
+    实际进入 ffprobe 的重复 URL。
+    """
+    try:
+        parts = urlsplit(str(url or ""))
+        path = (parts.path or "/").rstrip("/").lower()
+        return f"{parts.netloc.lower()}|{path}"
+    except Exception:  # noqa: BLE001
+        return str(url or "")
 
 
 def _sort_unique_lines(lines: List[dict], limit: int = 0) -> List[dict]:
@@ -427,6 +496,21 @@ def _line_flags(item: Any) -> List[str]:
     return out
 
 
+def _line_tiers(item: Any) -> dict:
+    """站点线路的 4K 标签分层，供目标排序和导出观察使用。"""
+    extra = getattr(item, "additional", None) or {}
+    lines = _as_lines(extra.get("play_candidates_all")) or _as_lines(extra.get("play_lines"))
+    tiers: dict = {}
+    for ln in lines:
+        if not isinstance(ln, dict):
+            continue
+        flag = str(ln.get("flag") or "")
+        tier = _line_4k_tier(ln)
+        if flag and tier != "none":
+            tiers[flag] = tier
+    return tiers
+
+
 def _norm_match_text(value: Any) -> str:
     """线路名匹配前的归一化：全半角、大小写、首尾空白。"""
     return unicodedata.normalize("NFKC", str(value or "")).strip().lower()
@@ -469,17 +553,13 @@ def _confirmed_4k_flags(extra: dict) -> set:
 
 
 def _is_hard_non_direct(item: Any) -> bool:
-    """真正无法做 4K 实流的源；不能把“详情有原始线路、只是暂时解析失败”的源跳过。"""
+    """只跳过确实拿不到媒体流的网盘/P2P 源。
+
+    4K 已改为片名搜索：token/parse 即使没有 play_candidates_all，也可能在
+    search→detail 后由 py/js runtime 或解析器拿到直链，不能再按“无线路池”跳过。
+    """
     extra = getattr(item, "additional", None) or {}
-    kind = str(extra.get("play_kind") or "")
-    if kind in ("cloud", "p2p"):
-        return True
-    if kind in ("token", "parse") and not (
-            _as_lines(extra.get("play_candidates_all")) or _as_lines(extra.get("play_lines"))):
-        return True
-    return extra.get("media_direct") is False and not (
-        _as_lines(extra.get("play_candidates_all")) or _as_lines(extra.get("play_lines"))
-    )
+    return str(extra.get("play_kind") or "") in ("cloud", "p2p")
 
 
 def _probe_level(item: Any) -> int:
@@ -498,13 +578,15 @@ class FourKProbe:
                  max_lines: int = 0, enable: bool = True, sniff: bool = True,
                  min_width: int = MIN_WIDTH, browser_sniffer=None,
                  browser_timeout: float = 10.0, sample_limit: int = 0,
-                 parser_resolver=None, title_probe: bool = False,
+                 parser_resolver=None, title_probe: bool = True,
                  title_list: Optional[List[str]] = None,
                  title_recent_years: int = 2, title_max: int = 0,
                  title_max_lines: int = 0, title_timeout: float = 8.0,
                  site_timeout: float = 60.0, episodes_per_line: int = 2,
                  phase_timeout: float = 1200.0,
                  exclude_cms: bool = True,
+                 last_fallback: bool = True,
+                 min_opened: int = MIN_OPENED_SAMPLE,
                  line_exclude_keywords: Optional[List[str]] = None):
         self.thread_pool = max(1, int(thread_pool))
         self.timeout = float(timeout)
@@ -529,6 +611,8 @@ class FourKProbe:
         # 主线程在 as_completed 上无限等待。0=不限制（仅用于人工调试）。
         self.phase_timeout = 0.0 if float(phase_timeout) <= 0 else max(120.0, float(phase_timeout))
         self.exclude_cms = bool(exclude_cms)
+        self.last_fallback = bool(last_fallback)
+        self.min_opened = max(1, int(min_opened))
         # None=使用内置清单；空列表=关闭线路过滤。
         raw_keywords = (DEFAULT_LINE_EXCLUDE_KEYWORDS if line_exclude_keywords is None
                         else line_exclude_keywords)
@@ -571,66 +655,6 @@ class FourKProbe:
                 extra["4k_line_filter_all"] = True
         return kept, dropped
 
-    def _cms_4k_lines(self, item: Any) -> tuple:
-        """CMS 站点：从「4K 分类」补采真实播放线路（返回 lines, source）。"""
-        api = str(getattr(item, "api", "") or "")
-        if getattr(item, "type", 0) != 1 or not api.lower().startswith(("http://", "https://")):
-            return [], ""
-        classes_doc = _get_json(api, "ac=list", self.timeout)
-        classes = classes_doc.get("class") or []
-        if not isinstance(classes, list):
-            return [], ""
-        picked = [c for c in classes if isinstance(c, dict) and _is_4k_name(str(c.get("type_name") or ""))]
-        for cls in picked[:2]:
-            tid = quote(str(cls.get("type_id") or ""))
-            if not tid:
-                continue
-            page_doc = _get_json(api, f"ac=detail&t={tid}&pg=1", self.timeout)
-            vods = page_doc.get("list") or []
-            if not isinstance(vods, list) or not vods:
-                continue
-            # 分类内前 2 部影片各取线路：第一条是预告/低码率时还有第二次机会
-            for vod in vods[:2]:
-                if not isinstance(vod, dict):
-                    continue
-                lines = _extract_url_lines(vod, self.max_lines)
-                if not lines and vod.get("vod_id"):
-                    detail = _get_json(api, "ac=detail&ids=" + quote(str(vod["vod_id"]), safe=""), self.timeout)
-                    items = detail.get("list") or []
-                    if isinstance(items, list) and items and isinstance(items[0], dict):
-                        lines = _extract_url_lines(items[0], self.max_lines)
-                if lines:
-                    return lines, f"category:{cls.get('type_name')}"
-        return [], ""
-
-    def _cms_any_lines(self, item: Any) -> List[dict]:
-        """兜底：CMS 站点连 play_url / play_lines 都没有时，直接按最新列表取一条影片的线路。
-
-        适用于 detail 拿到了播放样本但没回填 lines、或旧探针只写了 score 没写素材的情况。
-        """
-        api = str(getattr(item, "api", "") or "")
-        if getattr(item, "type", 0) != 1 or not api.lower().startswith(("http://", "https://")):
-            return []
-        for query in ("ac=detail&pg=1", "ac=videolist&pg=1"):
-            doc = _get_json(api, query, self.timeout)
-            vods = doc.get("list") or []
-            if not isinstance(vods, list) or not vods:
-                continue
-            for vod in vods[:2]:
-                if not isinstance(vod, dict):
-                    continue
-                lines = _extract_url_lines(vod, self.max_lines)
-                if lines:
-                    return lines
-                if vod.get("vod_id"):
-                    detail = _get_json(api, "ac=detail&ids=" + quote(str(vod["vod_id"]), safe=""), self.timeout)
-                    items = detail.get("list") or []
-                    if isinstance(items, list) and items and isinstance(items[0], dict):
-                        lines = _extract_url_lines(items[0], self.max_lines)
-                        if lines:
-                            return lines
-        return []
-
     def _cms_search_title(self, item: Any, title: str,
                           deadline: Optional[float] = None) -> tuple:
         """CMS/T4 remote：search(片名) → detail，返回 (lines, diag)。"""
@@ -652,8 +676,16 @@ class FourKProbe:
             if not vod:
                 diag["reason"] = note
                 continue
-            diag.update({"status": "matched", "query": query, "vod": note,
-                         "vod_id": str(vod.get("vod_id") or "")[:80]})
+            diag.update({
+                "status": "matched",
+                "query": query,
+                "vod": note,
+                "vod_name": str(vod.get("vod_name") or "")[:80],
+                "vod_id": str(vod.get("vod_id") or "")[:80],
+                "match_score": int(vod.get("_match_score") or 0),
+                "match_type": str(vod.get("_match_type") or ""),
+                "match_year": int(vod.get("_match_year") or 0),
+            })
             # 按 search → detail 走：详情接口拿完整线路；详情失败再退回搜索结果里的 play_url
             lines: List[dict] = []
             if vod.get("vod_id"):
@@ -665,11 +697,11 @@ class FourKProbe:
                     self._title_timeout_for(deadline))
                 detail_items = _doc_items(detail)
                 if isinstance(detail_items, list) and detail_items and isinstance(detail_items[0], dict):
-                    lines = _extract_url_lines(detail_items[0], self.title_max_lines)
+                    lines = _extract_url_lines(detail_items[0], 0)
                     if lines:
                         diag["via"] = "detail"
             if not lines:
-                lines = _extract_url_lines(vod, self.title_max_lines)
+                lines = _extract_url_lines(vod, 0)
                 if lines:
                     diag["via"] = "search"
             if lines:
@@ -685,7 +717,8 @@ class FourKProbe:
         return max(1.0, min(self.title_timeout, deadline - time.monotonic()))
 
     def _dynamic_title_groups(self, item: Any, titles: List[str],
-                              deadline: Optional[float] = None) -> tuple:
+                              deadline: Optional[float] = None,
+                              on_group=None) -> tuple:
         """py/js：调用运行时 search → detail，返回 (groups, diags)。"""
         extra = item.additional or {}
         kind = str(extra.get("probe_kind") or "")
@@ -744,15 +777,33 @@ class FourKProbe:
                     det_raw, _, det_err = rt.detail_content([str(vod.get("vod_id") or "")])
                     if det_err:
                         diags.append({"title": title, "status": "detail_error",
-                                      "reason": str(det_err)[:80]})
+                                      "reason": str(det_err)[:80],
+                                      "vod_name": str(vod.get("vod_name") or "")[:80],
+                                      "vod_id": str(vod.get("vod_id") or "")[:80],
+                                      "match_score": int(vod.get("_match_score") or 0),
+                                      "match_type": str(vod.get("_match_type") or ""),
+                                      "match_year": int(vod.get("_match_year") or 0)})
                         continue
-                    limit = self.title_max_lines or self.max_lines or 100000
+                    limit = 0
                     lines = extract_play_lines(det_raw, limit=limit)
                     if lines:
-                        groups.append({"title": title, "lines": lines, "via": "py"})
-                        diags.append({"title": title, "status": "lines", "lines": len(lines)})
+                        group = {"title": title, "lines": lines, "via": "py",
+                                 "match": dict(vod)}
+                        groups.append(group)
+                        diags.append({
+                            "title": title, "status": "lines", "lines": len(lines),
+                            "vod_name": str(vod.get("vod_name") or "")[:80],
+                            "vod_id": str(vod.get("vod_id") or "")[:80],
+                            "match_score": int(vod.get("_match_score") or 0),
+                            "match_type": str(vod.get("_match_type") or ""),
+                            "match_year": int(vod.get("_match_year") or 0),
+                        })
+                        if on_group is not None and on_group(group):
+                            break
                     else:
-                        diags.append({"title": title, "status": "no_lines"})
+                        diags.append({"title": title, "status": "no_lines",
+                                      "vod_name": str(vod.get("vod_name") or "")[:80],
+                                      "vod_id": str(vod.get("vod_id") or "")[:80]})
             except Exception as exc:  # noqa: BLE001
                 return groups, diags + [{"title": t, "status": "runtime_error",
                                           "reason": f"{type(exc).__name__}: {str(exc)[:80]}"}
@@ -772,7 +823,7 @@ class FourKProbe:
                 call_timeout = max(5.0, self._title_timeout_for(deadline))
                 init_call = ("init", {"api": source, "siteKey": site_key, "ext": ext})
                 rt = JsRuntime(source, site_key, ext, timeout=call_timeout)
-                calls = [init_call] + [("call", {"fn": "search", "args": [t, False]})
+                calls = [init_call] + [("call", {"fn": "search", "args": [t, False, "1"]})
                                        for t in titles]
                 results = rt.call_many(calls)
                 picked = []
@@ -786,24 +837,41 @@ class FourKProbe:
                     if not vod:
                         diags.append({"title": title, "status": "no_result", "reason": note})
                         continue
-                    picked.append((title, str(vod.get("vod_id") or "")))
+                    picked.append((title, str(vod.get("vod_id") or ""), vod))
                 if picked:
                     rt2 = JsRuntime(source, site_key, ext, timeout=call_timeout)
-                    calls2 = [init_call] + [("call", {"fn": "detail", "args": [vid]})
-                                            for _, vid in picked]
+                    calls2 = [init_call] + [("call", {"fn": "detail", "args": [[vid]]})
+                                            for _, vid, _ in picked]
                     results2 = rt2.call_many(calls2)
-                    for (title, _), res in zip(picked, results2[1:]):
+                    for (title, _, vod), res in zip(picked, results2[1:]):
                         if res.get("err"):
                             diags.append({"title": title, "status": "detail_error",
-                                          "reason": str(res.get("err"))[:80]})
+                                          "reason": str(res.get("err"))[:80],
+                                          "vod_name": str(vod.get("vod_name") or "")[:80],
+                                          "vod_id": str(vod.get("vod_id") or "")[:80],
+                                          "match_score": int(vod.get("_match_score") or 0),
+                                          "match_type": str(vod.get("_match_type") or ""),
+                                          "match_year": int(vod.get("_match_year") or 0)})
                             continue
-                        limit = self.title_max_lines or self.max_lines or 100000
-                        lines = extract_play_lines(res.get("raw") or "", limit=limit)
+                        lines = extract_play_lines(res.get("raw") or "", limit=0)
                         if lines:
-                            groups.append({"title": title, "lines": lines, "via": "js"})
-                            diags.append({"title": title, "status": "lines", "lines": len(lines)})
+                            group = {"title": title, "lines": lines, "via": "js",
+                                     "match": dict(vod)}
+                            groups.append(group)
+                            diags.append({
+                                "title": title, "status": "lines", "lines": len(lines),
+                                "vod_name": str(vod.get("vod_name") or "")[:80],
+                                "vod_id": str(vod.get("vod_id") or "")[:80],
+                                "match_score": int(vod.get("_match_score") or 0),
+                                "match_type": str(vod.get("_match_type") or ""),
+                                "match_year": int(vod.get("_match_year") or 0),
+                            })
+                            if on_group is not None and on_group(group):
+                                break
                         else:
-                            diags.append({"title": title, "status": "no_lines"})
+                            diags.append({"title": title, "status": "no_lines",
+                                          "vod_name": str(vod.get("vod_name") or "")[:80],
+                                          "vod_id": str(vod.get("vod_id") or "")[:80]})
             except Exception as exc:  # noqa: BLE001
                 return groups, diags + [{"title": t, "status": "runtime_error",
                                           "reason": f"{type(exc).__name__}: {str(exc)[:80]}"}
@@ -820,8 +888,12 @@ class FourKProbe:
         return groups, [{"title": t, "status": "unsupported", "reason": f"probe_kind={kind}"}
                         for t in titles]
 
-    def _title_groups(self, item: Any, deadline: Optional[float] = None) -> tuple:
-        """按配置片名生成候选组；CMS/T4R 逐片名 search，py/js 批量 search。"""
+    def _title_groups(self, item: Any, deadline: Optional[float] = None,
+                      on_group=None) -> tuple:
+        """按配置片名生成候选组；CMS/T4R 逐片名 search，py/js 批量 search。
+
+        on_group 返回 True 时提前停止后续片名，用于“命中即停”。
+        """
         if not self.title_probe or not self.title_list:
             return [], []
         titles = self.title_list[: self.title_max] if self.title_max > 0 else self.title_list
@@ -829,7 +901,7 @@ class FourKProbe:
         kind = str(extra.get("probe_kind") or "")
         site_type = int(getattr(item, "type", 0) or 0)
         if kind in ("py", "js"):
-            return self._dynamic_title_groups(item, titles, deadline=deadline)
+            return self._dynamic_title_groups(item, titles, deadline=deadline, on_group=on_group)
         if kind == "t4":
             if str(extra.get("t4_kind") or "") != "remote":
                 return [], [{"title": t, "status": "unsupported",
@@ -846,8 +918,33 @@ class FourKProbe:
             lines, diag = self._cms_search_title(item, title, deadline=deadline)
             diags.append(diag)
             if lines:
-                groups.append({"title": title, "lines": lines, "via": "cms"})
+                group = {"title": title, "lines": lines, "via": "cms"}
+                groups.append(group)
+                if on_group is not None and on_group(group):
+                    break
         return groups, diags
+
+    def _fallback_candidates(self, extra: dict) -> List[dict]:
+        """片名搜索未命中后的最后兜底：只使用站点已缓存的 play_url。
+
+        不恢复“列表首个影片优先”：这里只拿 pipeline 已经验证过的一条
+        play_url，且在片名搜索（含其详情线路）全部未确认 4K 后才执行。
+        """
+        if not self.last_fallback:
+            return []
+        url = str(extra.get("play_url") or "").strip()
+        if not url or not is_http(url):
+            return []
+        return [{
+            "flag": "fallback:play_url",
+            "url": url,
+            "ep_raw": url,
+            "ep_name": "fallback",
+            "ep_index": 1,
+            "line_index": 1,
+            "line_has_4k": False,
+            "line_4k_tier": "none",
+        }]
 
     def _select_episodes(self, line: dict) -> List[dict]:
         """给一条线路挑选最多 N 个剧集：4K 命名 → 正片首集 → 中间 → 末尾。"""
@@ -878,9 +975,10 @@ class FourKProbe:
             ep = normal[idx]
             picked.append((_name(ep) or "01", str(ep.get("raw") or ""), int(ep.get("index") or idx + 1)))
         out, seen = [], set()
-        # 带 4K 标签的线路值得多测一集；普通线路只取“4K 命名/首集”一个样本，
+        # 强/中标签线路值得多测一集；弱标签/普通线路只取一个样本，
         # 避免一条 40 集线路被选中 2 集、再 x 多条线路把 4K 阶段拖成几小时。
-        ep_limit = self.episodes_per_line if _line_has_4k(line) else 1
+        ep_limit = (self.episodes_per_line
+                    if _line_4k_tier(line) in ("strong", "medium") else 1)
         for name, raw, idx in picked:
             if not raw or raw in seen:
                 continue
@@ -910,6 +1008,7 @@ class FourKProbe:
                     "ep_index": ep.get("index") or 1,
                     "line_index": line.get("line_index") or len(out) + 1,
                     "line_has_4k": _line_has_4k(line),
+                    "line_4k_tier": _line_4k_tier(line),
                 })
         return out
 
@@ -958,7 +1057,7 @@ class FourKProbe:
         if kind != "py" or not source:
             return
         from script.vendor.spider_doctor.runtimes.py_runtime import PyRuntime
-        from script.vendor.spider_doctor.core.checker import extract_media_url
+        from script.vendor.spider_doctor.core.checker import extract_media_url, local_proxy_request_headers, play_response_headers
 
         rt = None
         try:
@@ -986,6 +1085,12 @@ class FourKProbe:
                     continue
                 url = extract_media_url(play_raw)
                 page = self._raw_play_page(play_raw)
+                hint = local_proxy_request_headers(page)
+                if hint:
+                    cand["proxy_headers"] = hint
+                phead = play_response_headers(play_raw)
+                if phead:
+                    cand["play_headers"] = phead
                 if url:
                     cand["url"] = url
                     cand["resolved_by"] = "py"
@@ -1018,7 +1123,7 @@ class FourKProbe:
         if kind != "js" or not source:
             return
         from script.vendor.spider_doctor.runtimes.js_runtime import JsRuntime
-        from script.vendor.spider_doctor.core.checker import extract_media_url
+        from script.vendor.spider_doctor.core.checker import extract_media_url, local_proxy_request_headers, play_response_headers
 
         todo = [c for c in cands if str(c.get("ep_raw") or "")
                 and not _is_media_url(str(c.get("ep_raw") or ""))]
@@ -1039,6 +1144,12 @@ class FourKProbe:
                 raw_play = res.get("raw") or ""
                 url = extract_media_url(raw_play)
                 page = self._raw_play_page(raw_play)
+                hint = local_proxy_request_headers(page)
+                if hint:
+                    cand["proxy_headers"] = hint
+                phead = play_response_headers(play_raw)
+                if phead:
+                    cand["play_headers"] = phead
                 if url:
                     cand["url"] = url
                     cand["resolved_by"] = "js"
@@ -1090,91 +1201,6 @@ class FourKProbe:
         elif kind == "js":
             self._resolve_js_candidates(item, cands, deadline=deadline)
 
-    def _candidates_from_tried(self, extra: dict) -> List[dict]:
-        """从 play_tried 恢复原始线路（旧缓存/播放验证失败时兼容）。"""
-        out: List[dict] = []
-        for tried in (extra.get("play_tried") or []):
-            if not isinstance(tried, dict):
-                continue
-            raw_ep = str(tried.get("ep_raw") or tried.get("url") or "")
-            resolved = str(tried.get("resolved") or "")
-            if not raw_ep and not resolved:
-                continue
-            out.append({
-                "flag": str(tried.get("flag") or "tried"),
-                "url": resolved if is_http(resolved) else (raw_ep if is_http(raw_ep) else ""),
-                "ep_raw": raw_ep,
-                "ep_name": "01",
-                "line_index": len(out) + 1,
-            })
-        return out
-
-    def _candidates(self, item: Any) -> tuple:
-        """返回 (候选线路, 来源标记)。
-
-        首要来源是 `play_candidates_all`：所有线路、所有剧集、保留原始集引用。
-        只有完全没有详情线路池时，才退回 play_url/play_tried/CMS 分类。
-        """
-        extra = item.additional or {}
-        all_lines = _as_lines(extra.get("play_candidates_all"))
-        if not all_lines:
-            all_lines = _as_lines(extra.get("play_lines"))
-        # py/js 只过滤线路，不整站跳过；必须在 max_lines 截断之前做，
-        # 否则被排除的线路会占掉 4k_max_lines 的候选名额。
-        all_lines, dropped = self._filter_excluded_lines(item, all_lines)
-        if dropped and not all_lines:
-            return [], "lines:filtered_all"
-        cands = self._candidates_from_lines(all_lines)
-        if cands:
-            # 旧缓存兼容：只有一条 sample 时，play_tried 里往往还留着原始 K蓝光/PAN1；
-            # 优先恢复这些线路，否则旧结果会一直被 sample 的 1280 宽度带偏。
-            if (not extra.get("play_candidates_all")
-                    and all(str(ln.get("flag") or "") == "sample" for ln in all_lines)):
-                tried_cands = self._candidates_from_tried(extra)
-                if tried_cands:
-                    cands = tried_cands
-            if self.max_lines:
-                # 按线路条数截断（不是按候选剧集条数截断）
-                line_ids = []
-                limited = []
-                for c in cands:
-                    lid = c.get("line_index")
-                    if lid not in line_ids:
-                        if len(line_ids) >= self.max_lines:
-                            continue
-                        line_ids.append(lid)
-                    limited.append(c)
-                cands = limited
-            return cands, "lines"
-
-        # 没有详情线路池：CMS 去 4K 分类补采；其它类型用现有样本兜底
-        cms_lines, source = self._cms_4k_lines(item)
-        if cms_lines:
-            cands = self._candidates_from_lines(cms_lines)
-            if cands:
-                return cands, source
-
-        fallback: List[dict] = []
-        for value in (extra.get("speed_url"), extra.get("play_url"), extra.get("play_page_url"),
-                      extra.get("sniff_url")):
-            if isinstance(value, str) and is_http(value):
-                fallback.append({"flag": "sample", "url": value, "ep_raw": value})
-        # 播放验证试过的线路：保留原始 ep（即使 ok=False，也可以让 4K 阶段 fresh resolve）
-        fallback.extend(self._candidates_from_tried(extra))
-        # CMS：连一条素材都没有时按列表兜底取真实影片线路
-        if not fallback:
-            any_lines = self._cms_any_lines(item)
-            if any_lines:
-                return self._candidates_from_lines(any_lines), "sample:detail"
-        seen, uniq = set(), []
-        for c in fallback:
-            key = (c.get("flag"), c.get("url"), c.get("ep_raw"))
-            if key in seen:
-                continue
-            seen.add(key)
-            uniq.append(c)
-        return uniq, "sample" if uniq else ""
-
     def _probe_lines(self, cands: List[dict], extra: dict, limit: int,
                      source: str = "", api: str = "",
                      deadline: Optional[float] = None) -> dict:
@@ -1188,7 +1214,18 @@ class FourKProbe:
             "resolve_failed": 0, "budget_skipped": 0,
         }
         sniffed: List[dict] = []
-        selected = cands[:limit] if limit else cands
+        # 先按 host/path 去掉同一 CDN 的镜像候选，再按 limit 收口；否则
+        # 大量 token 不同的重复线路会先占满 title_max_lines。
+        selected: List[dict] = []
+        seen_raw = set()
+        for ln in (cands[:limit] if limit else cands):
+            raw_key = str(ln.get("url") or ln.get("ep_raw") or "")
+            key = _media_dedup_key(raw_key) if raw_key else ""
+            if key and key in seen_raw:
+                continue
+            if key:
+                seen_raw.add(key)
+            selected.append(ln)
         for ln in selected:
             if deadline is not None and time.monotonic() >= deadline:
                 result["budget_skipped"] += 1
@@ -1203,15 +1240,13 @@ class FourKProbe:
             runtime_resolved = str(ln.get("resolved_by") or "")
             if not _is_media_url(url):
                 page_like = _is_play_page(url)
-                if self.parser_resolver is not None and getattr(self.parser_resolver, "available", False):
-                    platform = self.parser_resolver.platform_for(url)
-                    if platform:
-                        got = self.parser_resolver.resolve(url, timeout=min(self.timeout, 8))
-                        if got.get("ok") and got.get("url"):
-                            url = got["url"]
-                            resolved_by = f"parser:{got.get('parser', '')}"
-                        else:
-                            extra.setdefault("parser_status", got.get("reason", ""))
+                if page_like and self.parser_resolver is not None and getattr(self.parser_resolver, "available", False):
+                    got = self.parser_resolver.resolve_any(url, timeout=min(self.timeout, 8))
+                    if got.get("ok") and got.get("url"):
+                        url = got["url"]
+                        resolved_by = f"parser:{got.get('parser', '')}"
+                    else:
+                        extra.setdefault("parser_status", got.get("reason", ""))
                 # parse/jx 页面同样要走嗅探；不能因为 detail/play 返回了 parse 标记就跳过。
                 if not resolved_by and self.sniff:
                     got = sniff_media_url(
@@ -1231,16 +1266,28 @@ class FourKProbe:
             if resolved_by:
                 result["resolved"] += 1
                 extra.setdefault("4k_resolved_by", resolved_by)
-            sniffed.append({"flag": flag, "url": url, "ep_name": ln.get("ep_name")})
+            sniffed.append({"flag": flag, "url": url, "ep_name": ln.get("ep_name"),
+                            "proxy_headers": ln.get("proxy_headers") or {},
+                            "play_headers": ln.get("play_headers") or {}})
 
         api_url = str(api or "")
         try:
             parsed = urlparse(api_url)
-            headers = {"Referer": f"{parsed.scheme}://{parsed.netloc}/"} if parsed.netloc else {}
+            base_headers = {"Referer": f"{parsed.scheme}://{parsed.netloc}/"} if parsed.netloc else {}
         except Exception:  # noqa: BLE001
-            headers = {}
+            base_headers = {}
 
+        unique_sniffed: List[dict] = []
+        seen_media = set()
         for ln in sniffed:
+            key = _media_dedup_key(ln.get("url") or "")
+            if key and key in seen_media:
+                continue
+            if key:
+                seen_media.add(key)
+            unique_sniffed.append(ln)
+
+        for ln in unique_sniffed:
             if deadline is not None and time.monotonic() >= deadline:
                 result["budget_skipped"] += 1
                 break
@@ -1250,9 +1297,12 @@ class FourKProbe:
                 if url:
                     result["reasons"].append("私网/非法地址")
                 continue
-            test_url = _best_hls_variant(url, headers, min(self.timeout, 8))
+            line_headers = dict(base_headers)
+            line_headers.update(ln.get("proxy_headers") or {})
+            line_headers.update(ln.get("play_headers") or {})
+            test_url = _best_hls_variant(url, line_headers, min(self.timeout, 8))
             try:
-                meta = media_open(test_url, timeout=self.timeout, headers=headers)
+                meta = media_open(test_url, timeout=self.timeout, headers=line_headers)
             except Exception as e:  # noqa: BLE001
                 result["reasons"].append(f"open异常:{type(e).__name__}")
                 continue
@@ -1272,94 +1322,147 @@ class FourKProbe:
 
     def _probe_one(self, item: Any):
         extra = item.additional or {}
+        # 复用缓存/上一轮结果时先清掉旧片名命中标记，避免本轮无命中仍残留 title:*。
+        extra.pop("4k_title_hit", None)
+        extra["4k_source"] = ""
+        extra["4k_confidence"] = "unknown"
+        extra["4k_failure_stage"] = ""
         site_t0 = time.perf_counter()
         # 阶段级兜底超时已经把这站标记为放弃：排队中的任务不要再抢跑，
         # 正在跑的任务结束时也不要用旧结果覆盖 watchdog 写入的状态。
         if extra.get("_4k_abandoned"):
+            extra["4k_verdict"] = "unconfirmed"
             return item, str(extra.get("4k_status") or "insufficient_sample")
+        extra["4k_lines"] = []
+        extra["is_4k"] = False
         api_url = str(getattr(item, "api", "") or "")
         # 标记一：线路名/剧集名里的 4K 字样（不扫 URL，避免 token 随机串误报）
         raw_lines = _as_lines(extra.get("play_candidates_all")) or _as_lines(extra.get("play_lines"))
         label_lines = [str(ln.get("flag") or "") for ln in raw_lines
                        if isinstance(ln, dict) and _line_has_4k(ln)]
+        label_tiers = {
+            str(ln.get("flag") or ""): _line_4k_tier(ln)
+            for ln in raw_lines
+            if isinstance(ln, dict) and _line_has_4k(ln)
+        }
         extra["has_4k_label"] = bool(label_lines)
         extra["4k_label_lines"] = label_lines
+        extra["4k_label_tiers"] = label_tiers
+        extra["4k_strong_label_lines"] = [
+            flag for flag, tier in label_tiers.items() if tier == "strong"
+        ]
+        extra["4k_strong_label"] = bool(extra["4k_strong_label_lines"])
+        extra["4k_fallback_used"] = False
+        extra["4k_fallback_hit"] = False
 
         deadline = (time.monotonic() + self.site_timeout) if self.site_timeout else None
-        cands, source = self._candidates(item)
-        # 兜底来源（play_tried/play_url/sample）可能绕过 _candidates 的线路池过滤，
-        # 这里再按线路名兜一次，确保命中关键词的线路不会重新进入探测。
-        cands, _ = self._filter_excluded_lines(item, cands)
         agg = {
             "hit": [], "best_h": 0, "best_w": 0, "opened": 0,
             "reasons": [], "tested": 0, "resolved": 0,
             "resolve_failed": 0, "budget_skipped": 0,
         }
-        all_candidates = list(cands)
+        all_candidates: List[dict] = []
         title_diags: List[dict] = []
         title_groups: List[dict] = []
         title_hit = ""
 
-        if cands:
-            extra["4k_source"] = source
-            self._resolve_candidates(item, cands, deadline=deadline)
-            # 带 4K 标签的站不截线路，避免把真正的 4K 线路截掉；无标签站才用
-            # 4k_max_lines 收口，减少对同一批无标签线路反复跑 ffprobe。
-            line_limit = 0 if label_lines else self.max_lines
-            res = self._probe_lines(cands, extra, line_limit, api=api_url, deadline=deadline)
-            agg = self._merge_probe_result(agg, res)
+        # 4K 只按片名搜索：不再使用 play_candidates_all / play_lines / CMS 列表
+        # 的首个影片做候选；站点详情里的 4K 标签只用于导出标记，不进入实测。
+        def _probe_title_group(group: dict) -> bool:
+            nonlocal agg, title_hit
+            group["_probed"] = True
+            group_lines = group.get("lines") or []
+            group_lines, _ = self._filter_excluded_lines(item, group_lines)
+            if not group_lines:
+                return False
+            # 只有强 4K 标签才允许绕过“普通线路 max_lines”上限；
+            # 蓝光/超清/云盘等中弱标签仍受 title_max_lines 限制。
+            group_strong = any(isinstance(ln, dict) and _line_4k_tier(ln) == "strong"
+                               for ln in group_lines)
+            if group_strong:
+                title_limit = self.title_max_lines
+            elif self.title_max_lines:
+                title_limit = min(self.title_max_lines,
+                                  self.max_lines or self.title_max_lines)
+            else:
+                title_limit = self.max_lines
+            lines = _sort_unique_lines(group_lines, title_limit or 0)
+            if not lines:
+                return False
+            g_cands = self._candidates_from_lines(lines)
+            if not g_cands:
+                return False
+            all_candidates.extend(g_cands)
+            self._resolve_candidates(item, g_cands, deadline=deadline)
+            g_res = self._probe_lines(
+                g_cands, extra, title_limit or 0,
+                source=f"title:{group.get('title', '')}", api=api_url,
+                deadline=deadline)
+            agg = self._merge_probe_result(agg, g_res)
+            if g_res["hit"]:
+                agg["hit"] = g_res["hit"]
+                title_hit = str(group.get("title") or "")
+                extra["4k_title_hit"] = title_hit
+                extra["4k_source"] = f"title:{title_hit}"
+                extra["4k_status"] = "ok"
+                return True
+            return False
 
-        # 现有素材没命中：再按配置片名走 search→detail，4K 标记线路优先、命中即停
-        if not agg["hit"] and self.title_probe and self.title_list and (
-                deadline is None or time.monotonic() < deadline):
-            title_groups, title_diags = self._title_groups(item, deadline=deadline)
+        if self.title_list and (deadline is None or time.monotonic() < deadline):
+            title_groups, title_diags = self._title_groups(
+                item, deadline=deadline, on_group=_probe_title_group)
             extra["4k_title_tried"] = title_diags
             extra["4k_title_count"] = len(title_groups)
+            # 兜底：如果某个路径没有触发 on_group，仍按顺序处理未探测组。
             for group in title_groups:
                 if deadline is not None and time.monotonic() >= deadline:
                     break
-                group_lines = group.get("lines") or []
-                group_lines, _ = self._filter_excluded_lines(item, group_lines)
-                if not group_lines:
-                    continue
-                group_label = any(isinstance(ln, dict) and _line_has_4k(ln)
-                                  for ln in group_lines)
-                title_limit = 0 if group_label else self.max_lines
-                lines = _sort_unique_lines(group_lines,
-                                           self.title_max_lines or title_limit or 0)
-                if not lines:
-                    continue
-                g_cands = self._candidates_from_lines(lines)
-                if not g_cands:
-                    continue
-                all_candidates.extend(g_cands)
-                self._resolve_candidates(item, g_cands, deadline=deadline)
-                g_res = self._probe_lines(
-                    g_cands, extra,
-                    self.title_max_lines or title_limit or 0,
-                    source=f"title:{group.get('title', '')}", api=api_url,
-                    deadline=deadline)
-                agg = self._merge_probe_result(agg, g_res)
-                if g_res["hit"]:
-                    agg["hit"] = g_res["hit"]
-                    title_hit = str(group.get("title") or "")
-                    extra["4k_title_hit"] = title_hit
-                    extra["4k_source"] = f"title:{title_hit}"
-                    extra["4k_status"] = "ok"
-                    break
+                if not group.get("_probed"):
+                    if _probe_title_group(group):
+                        break
         else:
             extra["4k_title_tried"] = title_diags
+            extra["4k_title_count"] = 0
+
+        # 最后兜底：片名搜索（含详情线路）没有确认 4K 时，只用一条已缓存的
+        # play_url 再测一次；不恢复列表首个影片优先，也不使用 play_candidates_all。
+        if not agg["hit"] and self.last_fallback and self.title_probe:
+            fallback_cands = self._fallback_candidates(extra)
+            if fallback_cands:
+                extra["4k_fallback_used"] = True
+                all_candidates.extend(fallback_cands)
+                fallback_res = self._probe_lines(
+                    fallback_cands, extra, 1,
+                    source="fallback:play_url", api=api_url, deadline=deadline)
+                agg = self._merge_probe_result(agg, fallback_res)
+                if fallback_res["hit"]:
+                    extra["4k_fallback_hit"] = True
+                    extra["4k_source"] = "fallback:play_url"
 
         extra["4k_lines_total"] = len(raw_lines)
         extra["4k_labeled_lines"] = len(label_lines)
+        extra["4k_strong_labeled_lines"] = len(extra["4k_strong_label_lines"])
         extra["4k_candidates_total"] = len(all_candidates)
         extra["4k_candidates_tested"] = agg["tested"]
         extra["4k_candidates_resolved"] = agg["resolved"]
         extra["4k_resolve_failed"] = agg["resolve_failed"]
         extra["4k_budget_skipped"] = agg["budget_skipped"]
         extra["4k_opened"] = agg["opened"]
+        extra["4k_opened_ratio"] = (
+            round(agg["opened"] / agg["tested"], 3) if agg["tested"] else 0.0
+        )
         extra["4k_coverage"] = (
             round(agg["tested"] / len(all_candidates), 3) if all_candidates else 0.0
+        )
+        extra["4k_candidate_quality"] = {
+            "strong": sum(1 for c in all_candidates if c.get("line_4k_tier") == "strong"),
+            "medium": sum(1 for c in all_candidates if c.get("line_4k_tier") == "medium"),
+            "weak": sum(1 for c in all_candidates if c.get("line_4k_tier") == "weak"),
+            "none": sum(1 for c in all_candidates if c.get("line_4k_tier") == "none"),
+        }
+        extra["4k_sample_quality"] = (
+            "sufficient" if agg["opened"] >= self.min_opened
+            else ("low" if agg["opened"] > 0 else "none")
         )
         extra["max_height"] = agg["best_h"]
         extra["max_width"] = agg["best_w"]
@@ -1368,40 +1471,86 @@ class FourKProbe:
         extra["4k_elapsed"] = round(time.perf_counter() - site_t0, 2)
 
         if extra.get("_4k_abandoned"):
+            extra["4k_verdict"] = "unconfirmed"
             return item, str(extra.get("4k_status") or "insufficient_sample")
 
         # 线路全被关键词排除：这是主动跳过，不要记成 no_media，否则失败率会被带偏。
         if not all_candidates and extra.get("4k_line_filter_all") and not agg["hit"]:
             extra["4k_status"] = "skipped"
             extra["4k_reason"] = "all_lines_excluded_by_keyword"
+            extra["4k_confidence"] = "unknown"
+            extra["4k_failure_stage"] = "line_filter"
+            extra["4k_verdict"] = "skipped"
             extra["is_4k"] = False
             return item, "skipped"
 
         if agg["hit"]:
             extra["4k_status"] = "ok"
             extra["4k_reason"] = "ok"
-        elif label_lines and agg["opened"]:
-            extra["4k_status"] = "label_only"   # 线路标了 4K，但实测宽度不够
-            extra["4k_reason"] = f"label_only:max_width={agg['best_w']}"
-        elif not raw_lines and not title_groups:
+            extra["4k_confidence"] = "confirmed"
+            extra["4k_failure_stage"] = ""
+        elif not raw_lines and not title_groups and not all_candidates:
             extra["4k_status"] = "no_media"
             extra["4k_reason"] = (
                 f"no_media:kind={extra.get('probe_kind')},type={getattr(item, 'type', 0)},"
                 f"lines=0,api={str(getattr(item, 'api', ''))[:60]}"
             )
+            extra["4k_confidence"] = "absent"
+            extra["4k_failure_stage"] = "no_media"
         elif agg["budget_skipped"] and not agg["tested"]:
             extra["4k_status"] = "insufficient_sample"
             extra["4k_reason"] = f"budget_skipped:{agg['budget_skipped']}"
+            extra["4k_confidence"] = "possible"
+            extra["4k_failure_stage"] = "budget"
         elif agg["resolve_failed"] and not agg["opened"]:
             all_bad = agg["resolve_failed"] >= max(1, len(all_candidates))
             extra["4k_status"] = "unsupported_encoding" if all_bad else "resolver_error"
             extra["4k_reason"] = "resolve_fail:" + ("; ".join(agg["reasons"][:2]) or "编码/令牌解析失败")
+            extra["4k_confidence"] = "unknown"
+            extra["4k_failure_stage"] = "resolve"
         elif not agg["opened"]:
-            extra["4k_status"] = "no_media"
+            # 有候选但一条都没打开，通常是 token/403/播放页失效，不能据此断言没有 4K。
+            extra["4k_status"] = "insufficient_sample"
             extra["4k_reason"] = "open_fail:" + ("; ".join(agg["reasons"][:2]) or "无可用候选")
+            extra["4k_confidence"] = "unknown"
+            extra["4k_failure_stage"] = "open"
+        elif agg["opened"] < self.min_opened:
+            # 只打开 1 条不能证明“没有 4K”；尤其 24 个候选只开 1 个时，
+            # 这属于采样不足，不是 label_only。
+            extra["4k_status"] = "insufficient_sample"
+            extra["4k_reason"] = (
+                f"low_sample:opened={agg['opened']},tested={agg['tested']},"
+                f"min_opened={self.min_opened},max_width={agg['best_w']}"
+            )
+            extra["4k_confidence"] = "possible"
+            extra["4k_failure_stage"] = "sample"
+        elif label_lines:
+            extra["4k_status"] = "label_only"   # 线路标了 4K，且已有足够样本但宽度不够
+            extra["4k_reason"] = (
+                f"label_only:max_width={agg['best_w']},opened={agg['opened']},"
+                f"tested={agg['tested']}"
+            )
+            extra["4k_confidence"] = "probable"
+            extra["4k_failure_stage"] = "ffprobe"
         else:
             extra["4k_status"] = "none"
-            extra["4k_reason"] = f"width_below:max_width={agg['best_w']}"
+            extra["4k_reason"] = (
+                f"width_below:max_width={agg['best_w']},opened={agg['opened']},"
+                f"tested={agg['tested']}"
+            )
+            extra["4k_confidence"] = "absent"
+            extra["4k_failure_stage"] = "ffprobe"
+        status = str(extra.get("4k_status") or "")
+        if status == "ok":
+            extra["4k_verdict"] = "confirmed"
+        elif status in ("none", "label_only"):
+            extra["4k_verdict"] = "absent"
+        elif status == "skipped":
+            extra["4k_verdict"] = "skipped"
+        else:
+            # no_media / insufficient_sample / resolver_error / unsupported_encoding /
+            # ffprobe_missing 都只说明“这次没测到”，不能算“没有 4K”。
+            extra["4k_verdict"] = "unconfirmed"
         return item, extra["4k_status"]
 
     @staticmethod
@@ -1437,6 +1586,7 @@ class FourKProbe:
                     extra["4k_cms_reason"] = "cms_excluded:cached_ok"
                     continue
                 extra["4k_status"] = "skipped"
+                extra["4k_verdict"] = "skipped"
                 extra["is_4k"] = False
                 extra["4k_reason"] = "cms_excluded: CMS 站点不参与 4K 探测"
                 cms_skipped += 1
@@ -1448,17 +1598,17 @@ class FourKProbe:
                    and getattr(it, "additional", None) is not None
                    and (_probe_level(it) >= LEVEL_4K or _has_4k_material(it))
                    and _has_runtime_material(it)]
-        # 真正拿不到媒体流的源（网盘/P2P/无原始线路的 token 页）跳过；
-        # 只要详情还保留了原始线路池，就允许走 fresh resolve，不能因为一次校验失败就漏掉。
+        # 网盘/P2P 拿不到 http 媒体流，无法 ffprobe；token/parse 允许走片名搜索解析。
         non_direct = [it for it in targets if _is_hard_non_direct(it)]
         if non_direct:
             skip_keys = {id(it) for it in non_direct}
             targets = [it for it in targets if id(it) not in skip_keys]
             for it in non_direct:
                 it.additional["4k_status"] = "skipped"
+                it.additional["4k_verdict"] = "skipped"
                 it.additional["is_4k"] = False
-                it.additional["4k_reason"] = "非直连播放源，且无原始线路池，无法做实流 4K 探测"
-            log_info(f"FourKProbe 跳过真正非直连播放源 {len(non_direct)} 个")
+                it.additional["4k_reason"] = "网盘/P2P 播放源，无法做实流 4K 探测"
+            log_info(f"FourKProbe 跳过网盘/P2P 播放源 {len(non_direct)} 个")
         # jar 静态站（JarProbe 只校验 zip/dex/类名，probe_level=700 是"结构合格"，
         # 从来没有真实播放地址）不应参与 4K 探测：它们必然 no_media，会把失败率算歪
         jar_static = [it for it in items
@@ -1467,19 +1617,26 @@ class FourKProbe:
         if jar_static:
             for it in jar_static:
                 it.additional["4k_status"] = "skipped"
+                it.additional["4k_verdict"] = "skipped"
                 it.additional["is_4k"] = False
                 it.additional["4k_reason"] = "jar 静态校验站无播放素材，不做 4K 探测"
             log_info(f"FourKProbe 跳过 jar 静态站 {len(jar_static)} 个（仅结构校验，无播放地址）")
 
-        # 4K 命中率低：优先线路名带 4K 标签的站点，再按探测等级排序；可选上限，
+        # 4K 命中率低：优先强 4K 标签站，再中/弱标签，最后按探测等级排序；可选上限，
         # 避免每轮对 200 个高分站全部跑 ffprobe。
         for it in targets:
             flags = _line_flags(it)
+            tiers = _line_tiers(it)
             it.additional["has_4k_label"] = bool(flags)
             it.additional["4k_label_lines"] = flags
+            it.additional["4k_label_tiers"] = tiers
+            it.additional["4k_strong_label"] = any(
+                tier == "strong" for tier in tiers.values()
+            )
             it.additional.pop("_4k_abandoned", None)
         targets.sort(key=lambda it: (
-            0 if (getattr(it, "additional", None) or {}).get("has_4k_label") else 1,
+            0 if (getattr(it, "additional", None) or {}).get("4k_strong_label") else
+            (1 if (getattr(it, "additional", None) or {}).get("has_4k_label") else 2),
             -_probe_level(it),
         ))
         skipped_limit = 0
@@ -1487,6 +1644,7 @@ class FourKProbe:
             skipped_limit = len(targets) - self.sample_limit
             for it in targets[self.sample_limit:]:
                 it.additional["4k_status"] = "skipped"
+                it.additional["4k_verdict"] = "skipped"
                 it.additional["is_4k"] = False
                 it.additional["4k_reason"] = f"sample_limit={self.sample_limit}"
             targets = targets[:self.sample_limit]
@@ -1498,6 +1656,7 @@ class FourKProbe:
         if not ffprobe_helper.ffprobe_available():
             for item in targets:
                 item.additional["4k_status"] = "ffprobe_missing"
+                item.additional["4k_verdict"] = "unconfirmed"
                 item.additional["is_4k"] = False
                 flags = _line_flags(item)
                 item.additional["has_4k_label"] = bool(flags)
@@ -1506,7 +1665,7 @@ class FourKProbe:
             return items
 
         workers = min(self.thread_pool, len(targets))
-        log_info(f"FourKProbe 开始：高分站/4K标签站={len(targets)} 并发={workers}")
+        log_info(f"FourKProbe 开始（片名搜索）：目标站={len(targets)} 并发={workers}")
         t0 = time.perf_counter()
         stats: dict = {}
         executor: Optional[ThreadPoolExecutor] = None
@@ -1546,6 +1705,7 @@ class FourKProbe:
                         f"phase_timeout:{self.phase_timeout:.0f}s "
                         f"(site_timeout={self.site_timeout:.0f}s)"
                     )
+                    extra["4k_verdict"] = "unconfirmed"
                     extra["is_4k"] = False
                     fut.cancel()
                 log_warn(
@@ -1585,3 +1745,5 @@ class FourKProbe:
             for s in samples:
                 log_warn(f"  · {s}")
         return items
+
+

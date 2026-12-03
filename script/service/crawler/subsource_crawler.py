@@ -18,6 +18,7 @@ import time
 import requests
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from script.service.crawler.base_crawler import BaseCrawler
+from script.service.crawler.source_cache import SourceCache
 from script.model.site_model import CspSite, CmsSite
 from script.model.live_model import LiveItem
 from script.model.parse_model import ParseItem
@@ -51,11 +52,19 @@ class SubSourceCrawler(BaseCrawler):
         request_timeout: int = 15,
         request_delay: float = 0.8,
         max_workers: int = 4,
+        source_cache_path: str = "",
+        source_cache_ttl_hours: int = 168,
+        source_cache_enabled: bool = True,
     ):
         self.subscribe_url_list = subscribe_url_list
         self.request_timeout = request_timeout
         self.request_delay = request_delay
         self.max_workers = max_workers
+        self.source_cache = (
+            SourceCache(source_cache_path, ttl_hours=source_cache_ttl_hours,
+                        enabled=source_cache_enabled)
+            if source_cache_path and source_cache_enabled else None
+        )
 
     def _parse_sub_site_dict_to_model(self, item: dict) -> CspSite | CmsSite | None:
         """dict -> CspSite / CmsSite 模型。规则：type=0/1 → CmsSite；type=3/4 → CspSite。"""
@@ -175,6 +184,52 @@ class SubSourceCrawler(BaseCrawler):
     def _parse_flags_str_to_model(self, raw_str: str) -> FlagsItem:
         return FlagsItem(value=raw_str)
 
+    def _decode_subscribe_text(self, raw_text: str) -> Optional[dict]:
+        """把订阅原文解析成 dict；json5 失败后用 demjson3 容错。"""
+        if not raw_text:
+            return None
+        match_json_obj = re.search(r"\{[\s\S]*\}", raw_text)
+        work_text = match_json_obj.group(0) if match_json_obj else raw_text
+        try:
+            data = json5.loads(work_text)
+        except Exception as e1:  # noqa: BLE001
+            log_warn(f"json5解析失败:{str(e1)}")
+            try:
+                data = demjson3.decode(work_text)
+            except Exception as e2:  # noqa: BLE001
+                log_warn(f"❌整体JSON解析全部失败，json5_err={str(e1)} demjson3_err={str(e2)}")
+                return None
+        return data if isinstance(data, dict) else None
+
+    def _load_subscribe_data(self, source_url: str, req_timeout: int) -> Optional[dict]:
+        """拉取并解析订阅；请求或解析失败时回退到 last-good 原文缓存。"""
+        raw_text = ""
+        session = requests.Session()
+        session.headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+        try:
+            resp = session.get(source_url, timeout=req_timeout, allow_redirects=True)
+            resp.raise_for_status()
+            raw_text = resp.content.decode("utf-8-sig", errors="ignore")
+        except Exception as exc:  # noqa: BLE001
+            log_warn(f"❌订阅请求失败 {source_url}: {str(exc)}")
+        finally:
+            session.close()
+
+        if raw_text:
+            data = self._decode_subscribe_text(raw_text)
+            if data is not None:
+                if self.source_cache:
+                    self.source_cache.put(source_url, raw_text)
+                return data
+
+        if self.source_cache:
+            cached = self.source_cache.get(source_url)
+            if cached:
+                data = self._decode_subscribe_text(cached)
+                if data is not None:
+                    return data
+        return None
+
     def _parse_one_subscribe(self, source_url: str, fetched_urls: Set[str], depth: int, req_timeout: int):
         """
         解析单个订阅源（递归，子订阅保持单线程）。
@@ -205,32 +260,12 @@ class SubSourceCrawler(BaseCrawler):
                     doh_model_list, rules_model_list, ads_model_list, flags_model_list)
         fetched_urls.add(source_url)
 
-        session = requests.Session()
-        session.headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+        raw_data = self._load_subscribe_data(source_url, req_timeout)
+        if raw_data is None:
+            return (csp_model_list, cms_model_list, live_model_list, parse_model_list,
+                    doh_model_list, rules_model_list, ads_model_list, flags_model_list)
+
         try:
-            resp = session.get(source_url, timeout=req_timeout, allow_redirects=True)
-            resp.raise_for_status()
-            raw_text = resp.content.decode("utf-8-sig", errors="ignore")
-            raw_data = None
-            match_json_obj = re.search(r"\{[\s\S]*\}", raw_text)
-            work_text = raw_text
-            if match_json_obj:
-                work_text = match_json_obj.group(0)
-
-            try:
-                raw_data = json5.loads(work_text)
-                log_warn(f"DEBUG: json5 解析成功，sites长度={len(raw_data.get('sites',[]))}")
-            except Exception as e1:
-                log_warn(f"json5解析失败:{str(e1)}")
-                try:
-                    # demjson3 容错更强，容忍字符串内裸换行
-                    raw_data = demjson3.decode(work_text)
-                    log_warn(f"DEBUG: demjson3 降级解析成功，sites长度={len(raw_data.get('sites',[]))}")
-                except Exception as e2:
-                    log_warn(f"❌整体JSON解析全部失败，放弃订阅源 {source_url}, json5_err={str(e1)} demjson3_err={str(e2)}")
-                    return (csp_model_list, cms_model_list, live_model_list, parse_model_list,
-                            doh_model_list, rules_model_list, ads_model_list, flags_model_list)
-
             base_dir = get_url_dir(source_url)
             process_relative_path(raw_data, base_dir)
             sc, sm, lv, pa, dh, ru, ad, fl = self._parse_dict_content(raw_data, base_dir)
@@ -272,8 +307,6 @@ class SubSourceCrawler(BaseCrawler):
                         flags_model_list.extend(fl)
         except Exception as e:
             log_warn(f"❌订阅解析异常 {source_url}: {str(e)}")
-        finally:
-            session.close()
 
         return (csp_model_list, cms_model_list, live_model_list, parse_model_list,
                 doh_model_list, rules_model_list, ads_model_list, flags_model_list)
@@ -431,4 +464,6 @@ class SubSourceCrawler(BaseCrawler):
                     log_warn(f"订阅源任务异常 url={url} err={str(e)}")
 
         log_info(f"订阅源爬虫结束，获取 {len(result_list)} 个订阅源原始数据")
+        if self.source_cache:
+            self.source_cache.save()
         return result_list

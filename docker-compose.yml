@@ -34,6 +34,9 @@ services:
     ports:
       - "8000:8000"
 
+    # Chromium 默认 64MB /dev/shm 容易崩，浏览器嗅探开启时给 1GB
+    shm_size: 1gb
+
     # 让 docker stop 的宽限时间足够回收 ffprobe 子进程
     stop_grace_period: 30s
 

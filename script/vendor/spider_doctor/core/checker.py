@@ -5,8 +5,101 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import parse_qsl, urlparse
 
 from script.utils.play_url_helper import extract_line_episodes
+from script.utils.url_safety import extract_inner_url
+
+
+def is_local_proxy_url(url: str) -> bool:
+    """是否为本机 9978 /proxy 形式（不判断是否带内层 url）。"""
+    text = str(url or "").strip()
+    if not text:
+        return False
+    try:
+        parsed = urlparse(text)
+    except Exception:
+        return False
+    if parsed.scheme not in ("http", "https"):
+        return False
+    if parsed.path.rstrip("/") != "/proxy":
+        return False
+    return (parsed.hostname or "").lower() in ("127.0.0.1", "localhost", "::1")
+
+
+def unwrap_local_proxy(url: str) -> str:
+    """把本地 9978 /proxy?...&url=... 还原成真实媒体地址。
+
+    FongMi 桌面代理自己是可用的，但探针进程没有起 9978 服务；
+    只要 proxy query 里带内层 url，就直接测内层地址，避免把“代理不可达”
+    误判成“源不可播放”。没有内层 url 的代理保持原样，由上层按原语义处理。
+    """
+    text = str(url or "").strip()
+    if not text or not is_local_proxy_url(text):
+        return text
+    inner = extract_inner_url(text)
+    return inner or text
+
+
+def runtime_skip_reason(err: object) -> str:
+    """运行时“未验证”而非“源失效”的错误：桌面不支持的能力、调用超时。
+
+    这类错误不能记成 false，否则 WebSocket/UI 源会被整站判死；
+    返回非空字符串表示应把该步骤标记为 skipped。
+    """
+    text = str(err or "")
+    for marker in ("RuntimeUnsupported", "RuntimeTimeout"):
+        if marker in text:
+            return text
+    return ""
+
+
+def local_proxy_request_headers(url: str) -> dict[str, str]:
+    """从本地 9978 /proxy 地址的 query 里取出源声明的请求头。
+
+    FongMi 的 `proxyUrl(params, local)` 会把 params 原样 append 到代理 URL，
+    真实源常用 `headers` 传 Referer/UA/Cookie。探针绕过代理直测内层地址时，
+    必须把这些头带过去，否则防盗链 CDN 会把“缺 Referer”误判成死链。
+    只接受字符串值，并过滤会破坏传输的逐跳头。
+    """
+    text = str(url or "").strip()
+    if not text:
+        return {}
+    try:
+        parsed = urlparse(text)
+    except Exception:
+        return {}
+    if parsed.scheme not in ("http", "https"):
+        return {}
+    if parsed.path.rstrip("/") != "/proxy":
+        return {}
+    if (parsed.hostname or "").lower() not in ("127.0.0.1", "localhost", "::1"):
+        return {}
+    query = {}
+    for key, value in parse_qsl(parsed.query, keep_blank_values=True):
+        query[str(key).lower()] = str(value or "")
+    out: dict[str, str] = {}
+    for key in ("headers", "header"):
+        raw = query.get(key)
+        if not raw:
+            continue
+        try:
+            obj = json.loads(raw)
+        except Exception:  # noqa: BLE001
+            continue
+        if not isinstance(obj, dict):
+            continue
+        for hk, hv in obj.items():
+            name = str(hk or "").strip()
+            if not name or not isinstance(hv, (str, int, float, bool)):
+                continue
+            if name.lower() in ("host", "content-length", "connection", "transfer-encoding"):
+                continue
+            out[name] = str(hv)
+    cookie = query.get("cookie") or query.get("cookies")
+    if cookie:
+        out.setdefault("Cookie", cookie)
+    return out
 
 
 @dataclass
@@ -42,6 +135,7 @@ class SiteReport:
     play_tried: list = field(default_factory=list)   # 抗抖动：每条试过的线路 {flag,url,ok,msg}
     sniff_required: bool = False                     # parse/jx=1，需要页面嗅探
     media_direct: bool = True                        # play 是否给出可直测地址（token/解析型=False）
+    play_headers: dict = field(default_factory=dict)  # playerContent 返回的 header/headers
 
     @property
     def alive(self) -> bool:
@@ -151,6 +245,9 @@ def is_folder(item: dict) -> bool:
 def check_home(home_raw, video_raw, home_err, video_err, home_ms, video_ms) -> StepResult:
     """级 1：homeContent(true) + homeVideoContent()（后者 list 非空覆盖前者）。"""
     if home_err and video_err:
+        skip = runtime_skip_reason(home_err) or runtime_skip_reason(video_err)
+        if skip:
+            return StepResult("home", False, home_ms + video_ms, skipped=skip)
         return StepResult("home", False, home_ms + video_ms, error=f"home: {home_err}; homeVideo: {video_err}")
     doc = parse_result(home_raw)
     vdoc = parse_result(video_raw)
@@ -159,13 +256,16 @@ def check_home(home_raw, video_raw, home_err, video_err, home_ms, video_ms) -> S
     items = vlist if vlist else get_list(doc)
 
     problems: list[str] = []
-    if not classes:
+    list_only = bool(items and not classes)
+    if not classes and not items:
         problems.append("class 为空")
-    else:
+    elif classes:
         bad = [c for c in classes if not _s(c.get("type_id")) or not _s(c.get("type_name"))]
         if bad:
             problems.append(f"{len(bad)} 个 class 项缺 type_id/type_name")
-    # 注：直播/列表型源 home 常无 list（class 非空即可进分类），list 空不算失败
+    # 注：直播/列表型源 home 常无 list（class 非空即可进分类），list 空不算失败；
+    # 反过来只有首页 list、没有 class 的源也常见（FongMi 仍可展示首页并走搜索），
+    # 不能仅因 class 空就判死，分类层会自然变成 skipped。
     if items:
         bad = [v for v in items if not _s(v.get("vod_id")) or not _s(v.get("vod_name"))]
         if bad:
@@ -175,9 +275,15 @@ def check_home(home_raw, video_raw, home_err, video_err, home_ms, video_ms) -> S
     if items:
         v0 = items[0]
         sample = {"vod_name": _s(v0.get("vod_name"))[:30], "vod_remarks": _s(v0.get("vod_remarks"))[:20]}
+    if list_only:
+        sample = dict(sample or {})
+        sample["home_list_only"] = True
+    detail_text = f"class={len(classes)} list={len(items)}"
+    if list_only:
+        detail_text += "（仅首页列表，无分类）"
     return StepResult(
         "home", not problems, home_ms + video_ms,
-        detail=f"class={len(classes)} list={len(items)}",
+        detail=detail_text,
         error="; ".join(problems) or None, sample=sample,
     )
 
@@ -185,6 +291,9 @@ def check_home(home_raw, video_raw, home_err, video_err, home_ms, video_ms) -> S
 def check_category(raw, err, ms) -> StepResult:
     """级 2：categoryContent(tid,"1",True,{}) → list 非空项有 vod_id。"""
     if err:
+        skip = runtime_skip_reason(err)
+        if skip:
+            return StepResult("category", False, ms, skipped=skip)
         return StepResult("category", False, ms, error=err)
     doc = parse_result(raw)
     items = get_list(doc)
@@ -214,6 +323,9 @@ def pick_target(cat_items: list[dict]) -> tuple[str | None, str]:
 def check_detail(raw, err, ms, folder_mode: bool) -> StepResult:
     """级 3：detailContent([vod_id]) → list[0] + play_from/play_url 拆分。folder 模式按 category 判。"""
     if err:
+        skip = runtime_skip_reason(err)
+        if skip:
+            return StepResult("detail", False, ms, skipped=skip)
         return StepResult("detail", False, ms, error=err)
     doc = parse_result(raw)
     items = get_list(doc)
@@ -224,9 +336,10 @@ def check_detail(raw, err, ms, folder_mode: bool) -> StepResult:
         # folder 项的 detail 实际返回下一级列表，判 list 非空 + vod_id
         ok = bool(_s(vod.get("vod_id")))
         return StepResult("detail", ok, ms, detail=f"folder 下级 list={len(items)}", sample={"vod_name": _s(vod.get("vod_name"))[:30]})
-    if not _s(vod.get("vod_name")):
-        return StepResult("detail", False, ms, detail="vod_name 为空")
+    name = _s(vod.get("vod_name"))
     pf, pu = _s(vod.get("vod_play_from")), _s(vod.get("vod_play_url"))
+    # 详情页偶尔不返回标题，但 play_from/play_url 完整；FongMi 仍能展示并播放。
+    # 标题为空不再单独判死，只有播放信息也缺失时才失败；播放仍由 _verify_play 复核。
     if not pf or not pu:
         return StepResult("detail", False, ms, detail=f"play_from={pf!r:.40} play_url 为空" if not pu else "play_url 为空")
     lines = split_lines(pu)
@@ -240,10 +353,13 @@ def check_detail(raw, err, ms, folder_mode: bool) -> StepResult:
             empty_lines += 1
     if total_eps == 0:
         return StepResult("detail", False, ms, detail="全部线路均无有效集 url")
+    sample = {"vod_name": name[:30], "flags": flags[:3]}
+    if not name:
+        sample["name_missing"] = True
     return StepResult(
         "detail", True, ms,
-        detail=f"线路={len(lines)}(空 {empty_lines}) 集={total_eps}",
-        sample={"vod_name": _s(vod.get("vod_name"))[:30], "flags": flags[:3]},
+        detail=f"线路={len(lines)}(空 {empty_lines}) 集={total_eps}" + ("（标题为空）" if not name else ""),
+        sample=sample,
     )
 
 
@@ -299,6 +415,41 @@ def extract_playable_candidates(detail_raw: str, limit: int = 2) -> list[tuple[s
     return out
 
 
+def _safe_request_headers(obj: object) -> dict[str, str]:
+    if isinstance(obj, str):
+        try:
+            obj = json.loads(obj)
+        except Exception:  # noqa: BLE001
+            return {}
+    if not isinstance(obj, dict):
+        return {}
+    out: dict[str, str] = {}
+    for hk, hv in obj.items():
+        name = str(hk or "").strip()
+        if not name or not isinstance(hv, (str, int, float, bool)):
+            continue
+        if name.lower() in ("host", "content-length", "connection", "transfer-encoding"):
+            continue
+        out[name] = str(hv)
+    return out
+
+
+def play_response_headers(play_raw) -> dict[str, str]:
+    """取 playerContent 返回里源声明的 `header`/`headers`。
+
+    FongMi 播放器会把结果里的 header 带进实际请求；探针直测播放地址时
+    同样需要这些 Referer/Cookie/UA，否则防盗链源会被误判成死链。
+    """
+    doc = parse_result(play_raw)
+    if not isinstance(doc, dict):
+        return {}
+    for key in ("header", "headers"):
+        got = _safe_request_headers(doc.get(key))
+        if got:
+            return got
+    return {}
+
+
 def extract_media_url(play_raw) -> str:
     """从 play 返回里取真实媒体地址（供 L3 视频测速用）。
 
@@ -331,6 +482,7 @@ def extract_media_url(play_raw) -> str:
     play_url = _s(doc.get("playUrl"))
     if real and not real.lower().startswith(("http://", "https://")) and play_url:
         real = play_url + real
+    real = unwrap_local_proxy(real)
     return real if real.lower().startswith(("http://", "https://")) else ""
 
 
@@ -363,6 +515,9 @@ def extract_play_candidates_all(detail_raw: str, limit: int = 0) -> list:
 def check_play(raw, err, ms) -> StepResult:
     """级 4：playerContent(flag, ep_url, []) → url 三形态非空，或 parse/jx=1 标「待嗅探」。"""
     if err:
+        skip = runtime_skip_reason(err)
+        if skip:
+            return StepResult("play", False, ms, skipped=skip)
         return StepResult("play", False, ms, error=err)
     doc = parse_result(raw)
     if not doc:
@@ -418,18 +573,43 @@ def check_play(raw, err, ms) -> StepResult:
 def check_search(raw, err, ms) -> StepResult:
     """级 5：searchContent(key,false) → list 项有 vod_id/vod_name。
 
-    空列表按**未通过**处理：App 里搜"爱"搜不出任何条目，对用户就是"搜索没数据"，
-    不能因为 JSON 合法就给可用层记分（这是旧口径下大量 730 分站点实际不可用的主因）。
+    空列表语义：接口返回了合法 JSON 但没有样本，不能证明搜索坏，也不能证明
+    搜索好——记为 skipped（nt），让 detail+play 已通过的源进入 partial，
+    避免把“默认词无结果”当成死源。只有 JSON 非法或条目缺字段才判 fail。
     """
     if err:
+        skip = runtime_skip_reason(err)
+        if skip:
+            return StepResult("search", False, ms, skipped=skip)
         return StepResult("search", False, ms, error=err)
     doc = parse_result(raw)
+    if not str(raw or "").strip():
+        # 空响应不是“合法空列表”：FongMi app.py 的 encode_json 要求 dict/list，
+        # 返回空白字符串会在契约层报错，这里按 fail 处理，避免把坏搜索放成 partial。
+        return StepResult("search", False, ms, detail="无返回内容",
+                          sample={"search_outcome": "no_body"})
+    if not doc and not str(raw).strip().startswith("["):
+        return StepResult("search", False, ms, detail="返回非法/空 JSON",
+                          sample={"search_outcome": "bad_json"})
     items = get_list(doc)
+    if not items and str(raw or "").strip().startswith("["):
+        # 少数源直接返回裸数组；FongMi 端也接受 JSON 数组，这里不能当成空列表。
+        try:
+            arr = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            arr = None
+        if not isinstance(arr, list):
+            return StepResult("search", False, ms, detail="返回非法 JSON 数组",
+                              sample={"search_outcome": "bad_json"})
+        items = [v for v in arr if isinstance(v, dict) and not _is_placeholder(v)]
     if not items:
-        return StepResult("search", False, ms, detail="无结果（空列表）")
+        return StepResult("search", False, ms, detail="无结果（空列表，未证实搜索能力）",
+                          skipped="搜索返回空列表",
+                          sample={"search_outcome": "empty"})
     bad = [v for v in items if not _s(v.get("vod_id")) or not _s(v.get("vod_name"))]
     return StepResult(
         "search", not bad, ms, detail=f"结果={len(items)}",
         error=f"{len(bad)} 项缺 vod_id/vod_name" if bad else None,
-        sample={"vod_name": _s(items[0].get("vod_name"))[:30]},
+        sample={"vod_name": _s(items[0].get("vod_name"))[:30],
+                "search_outcome": "ok" if not bad else "bad_items"},
     )

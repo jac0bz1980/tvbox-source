@@ -254,6 +254,7 @@ def load_export_tasks(export_json_path: str, config_dir: str) -> List[ExportTask
             parses_num=item.get("parses_num"),
             lives_num=item.get("lives_num"),
             probe_level=item.get("probe_level"),
+            allow_partial=bool(item.get("allow_partial", False)),
             TemplateFile=str(item.get("TemplateFile") or "").strip(),
             speed_min_kbps=item.get("speed_min_kbps"),
             only_4k=item.get("only_4k"),

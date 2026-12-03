@@ -14,6 +14,7 @@ import html
 import ipaddress
 import re
 import socket
+import threading
 from functools import lru_cache
 from typing import Iterable, Optional, Tuple
 from urllib.parse import parse_qsl, unquote, urljoin, urlparse
@@ -22,6 +23,7 @@ _REPEATED_SCHEME_RE = re.compile(r"^(https?://)(?:(?:https?)://)+", re.I)
 _HTTP_SCHEME_RE = re.compile(r"^https?://[^\s/]+", re.I)
 _LOCAL_HOSTS = {"localhost", "localhost.localdomain", "0.0.0.0", "::1", "[::1]"}
 _PROXY_QUERY_KEYS = ("url", "u", "target", "link", "playurl", "play_url")
+_DNS_TIMEOUT = 2.5
 
 
 def normalize_url(raw: object, base: str = "") -> str:
@@ -77,14 +79,30 @@ def _is_private_ip(value: str) -> bool:
 
 @lru_cache(maxsize=2048)
 def _resolve_host_ips(host: str) -> Tuple[str, ...]:
-    """DNS 解析结果缓存；解析失败返回空，交由实际请求自然失败。"""
+    """DNS 解析结果缓存；解析失败或超时返回空，交由实际请求自然失败。
+
+    注意：``socket.getaddrinfo`` 没有 timeout 参数。某些域名/本地 DNS 会卡住
+    几十秒甚至永久不返回，因此把解析放到 daemon 线程，主流程最多等
+    ``_DNS_TIMEOUT`` 秒；超时后不在本次探测里继续等待。
+    """
     if not host:
         return ()
-    try:
-        infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
-    except Exception:
+    box: dict = {}
+
+    def _resolve() -> None:
+        try:
+            infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+            box["ips"] = tuple(sorted({rec[4][0] for rec in infos if rec and rec[4]}))
+        except Exception:
+            box["ips"] = ()
+
+    resolver = threading.Thread(
+        target=_resolve, name="dns-resolve", daemon=True)
+    resolver.start()
+    resolver.join(_DNS_TIMEOUT)
+    if resolver.is_alive():
         return ()
-    return tuple(sorted({rec[4][0] for rec in infos if rec and rec[4]}))
+    return box.get("ips", ())
 
 
 def is_private_host(url: object, resolve_dns: bool = True) -> bool:

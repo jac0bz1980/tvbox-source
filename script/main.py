@@ -10,6 +10,7 @@ from script.service.http import run_static_http
 from script.config.config_loader import load_app_settings
 from script.service.probe.ffprobe_helper import install_sigint_handler
 from script.utils.browser_sniffer import close_browser_sniffer
+from script.utils import local_proxy
 
 
 def _flush_and_hard_exit(code: int = 0) -> None:
@@ -23,6 +24,8 @@ def _flush_and_hard_exit(code: int = 0) -> None:
 
 
 if __name__ == "__main__":
+    # 桌面探针的 9978 /proxy：源在 playerContent 里返回 proxyUrl 时需要真实服务。
+    local_proxy.ensure_started()
     # 显式注册 SIGINT 处理器，统一回收 ffprobe 子进程（避免库模块导入副作用）
     install_sigint_handler()
 

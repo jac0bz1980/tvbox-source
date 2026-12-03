@@ -5,6 +5,8 @@ main_workflow.py
 返回 WorkflowRunResult，用于 gold-master 基线回归对比
 涉黄检测已下沉到 CmsProbe（复用 list 接口文本打标），本层不再注册 AVFilter
 """
+import functools
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Any
@@ -103,6 +105,43 @@ def _resolve_cms_official_pages(sites: List[CmsSite], resolver,
         extra["play_parser"] = got.get("parser", "")
 
 
+def _uniq_sites(sites: List[Any]) -> List[Any]:
+    """按对象身份去重，避免同一 site 被 repeated append 后重复测速/4K。"""
+    seen, out = set(), []
+    for site in sites:
+        if id(site) in seen:
+            continue
+        seen.add(id(site))
+        out.append(site)
+    return out
+
+
+def _format_elapsed(seconds: float) -> str:
+    """把秒数格式化为便于阅读的运行时长。"""
+    seconds = max(0.0, float(seconds))
+    if seconds < 60:
+        return f"{seconds:.1f} 秒"
+    minutes, sec = divmod(int(seconds), 60)
+    hours, minute = divmod(minutes, 60)
+    if hours:
+        return f"{seconds:.1f} 秒（{hours} 小时 {minute} 分 {sec} 秒）"
+    return f"{seconds:.1f} 秒（{minute} 分 {sec} 秒）"
+
+
+def _log_run_duration(func):
+    """记录单次 run_once 的总耗时；正常、异常退出都会输出。"""
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        started_at = time.perf_counter()
+        try:
+            return func(*args, **kwargs)
+        finally:
+            elapsed = time.perf_counter() - started_at
+            log_info(f"========== 本次运行结束，总耗时 {_format_elapsed(elapsed)} ==========")
+    return wrapper
+
+
+@_log_run_duration
 def run_once(app_settings: AppSettings) -> WorkflowRunResult:
     """
     once 模式完整链路编排：crawler → filter → probe → export
@@ -113,10 +152,14 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
     output_dir.mkdir(parents=True, exist_ok=True)
     wr.output_dir = str(output_dir.absolute())
     probe_cache = ProbeCache(
-        output_dir / "cache" / "probe_cache.json",
+        output_dir / "cache" / "probe_cache.jsonl",
         ttl_hours=app_settings.probe_cache_ttl_hours,
         max_age_hours=app_settings.probe_cache_max_age_hours,
         enabled=app_settings.enable_probe_cache,
+        same_site_ttl_hours=app_settings.probe_cache_same_site_ttl_hours,
+        speed_ttl_hours=app_settings.probe_cache_speed_ttl_hours,
+        k4_ttl_hours=app_settings.probe_cache_k4_ttl_hours,
+        video_only_cms=app_settings.video_only_cms,
     )
 
     log_info("========== [1] 爬虫阶段 ==========")
@@ -153,6 +196,9 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         request_timeout=15,
         request_delay=0.8,
         max_workers=app_settings.thread_pool,
+        source_cache_path=app_settings.source_cache_path,
+        source_cache_ttl_hours=app_settings.source_cache_ttl_hours,
+        source_cache_enabled=app_settings.enable_source_cache,
     )
     if subscribe_url_list:
         cm.register(sub_crawler)
@@ -263,6 +309,7 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         enabled=app_settings.browser_sniff,
         workers=app_settings.browser_sniff_workers,
         timeout=app_settings.browser_sniff_timeout,
+        channel=app_settings.browser_channel,
     )
     # 官方平台播放页解析器：按 parses.ext.flag 匹配平台，供脚本源/CMS 播放页复用。
     # 先用过滤后的完整 parses；ParseProbe 跑完后替换为有状态的有效解析器列表。
@@ -295,13 +342,17 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         exec_timeout=app_settings.script_probe_timeout,
         workers=app_settings.thread_pool,
         do_search=app_settings.script_probe_search,
+        search_words=app_settings.script_probe_search_words,
         enable_py=app_settings.script_probe_enable_py,
         enable_js=app_settings.script_probe_enable_js,
         parser_resolver=parser_resolver,
+        retry_on_timeout=app_settings.script_probe_retry_on_timeout,
+        retry_timeout=app_settings.script_probe_retry_timeout,
     ))
     parse_probe = ParseProbe(
         timeout=app_settings.PARSE_TEST_TIMEOUT,
         workers=app_settings.parse_thread_pool,
+        type0_workers=app_settings.parse_type0_workers,
         config_dir=app_settings.config_dir,
         samples_path=app_settings.parse_samples_file,
         keep_unverified=app_settings.parse_keep_unverified,
@@ -311,11 +362,15 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
     )
     pm.register("parse", parse_probe)
     pm.register("live", LiveProbe(live_check_timeout=app_settings.LIVE_CHECK_TIMEOUT,
-                                  workers=app_settings.live_thread_pool))
+                                  workers=app_settings.live_thread_pool,
+                                  deep=app_settings.live_deep,
+                                  deep_samples=app_settings.live_deep_samples,
+                                  deep_timeout=app_settings.live_deep_timeout,
+                                  deep_max_bytes=app_settings.live_deep_max_bytes))
     # 第二层补充：T4 站点 remote / direct / page 分类 + remote 深测（只打标）
     pm.register("t4", T4Probe(
         timeout=app_settings.CMS_API_TIMEOUT,
-        workers=app_settings.video_thread_pool,
+        workers=app_settings.t4_thread_pool,
         do_search=app_settings.cms_search,
         extra_search_words=(app_settings.k4_test_titles if app_settings.k4_title_probe else []),
         sniff=app_settings.video_sniff,
@@ -361,6 +416,8 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         site_timeout=app_settings.k4_site_timeout,
         phase_timeout=app_settings.k4_phase_timeout,
         episodes_per_line=app_settings.k4_episodes_per_line,
+        min_opened=app_settings.k4_min_opened,
+        last_fallback=app_settings.k4_last_fallback,
         exclude_cms=app_settings.k4_exclude_cms,
         line_exclude_keywords=app_settings.k4_line_exclude_keywords,
     ))
@@ -401,37 +458,77 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
     ]
     parser_resolver.set_parsers(confirmed_parses or probed_parses)
 
-    # 3.6 脚本真测活（py/js）：此时 resolver 已经是本轮确认过的解析器。
-    probed_csp: List[CspSite] = pm.run_all({"script_probe": jar_ret})["script_probe"]
+    # 3.6 脚本真测活（py/js）与 T4 分类深测互不依赖：T4 只处理 type=4，
+    # ScriptProbe 只处理 jar_ret 里的 py/js；并行执行可省掉一整段串行等待。
     probed_cms: List[CmsSite] = cms_ret
     # CMS 在 parse 前跑，只用于采集样本；这里再用确认后的 resolver 回填官方页真实地址。
     _resolve_cms_official_pages(probed_cms, parser_resolver,
                                 timeout=app_settings.PARSE_TEST_TIMEOUT)
 
+    t4_sites = [s for s in probed_cms if getattr(s, "type", 0) == 4]
+    if t4_sites:
+        stage_ret = pm.run_all({"script_probe": jar_ret, "t4": t4_sites}, parallel=True)
+        probed_csp: List[CspSite] = stage_ret["script_probe"]
+    else:
+        probed_csp = pm.run_all({"script_probe": jar_ret})["script_probe"]
+
     wr.probed_cms_count = len(probed_cms)
     wr.probed_csp_count = len(probed_csp)
 
-    # 3.7 T4 站点分类深测（remote / direct / page），只写 additional 标记
-    def _uniq_sites(lst):
-        seen, out = set(), []
-        for s in lst:
-            if id(s) in seen:
-                continue
-            seen.add(id(s))
-            out.append(s)
-        return out
+    # 3.7 第三层视频直链测速 + 4K 线路探测：只写 additional 标记，不增删站点。
+    # 缓存复用站点默认不参与；但测速/4K 分层 TTL 到点后，只把这些站点补进对应层，
+    # 不重新跑 ScriptProbe/CMS 核心深测。
+    reused_sites = _uniq_sites(list(reused_csp) + list(reused_cms))
+    speed_refresh = [
+        s for s in reused_sites
+        if (getattr(s, "additional", None) or {}).get("cache_need_speed")
+    ]
+    k4_refresh = [
+        s for s in reused_sites
+        if (getattr(s, "additional", None) or {}).get("cache_need_4k")
+    ]
+    speed_sites = _uniq_sites(list(probed_csp) + list(probed_cms) + speed_refresh)
+    k4_sites = _uniq_sites(list(probed_csp) + list(probed_cms) + k4_refresh)
 
-    all_deep_sites = _uniq_sites(list(probed_csp) + list(probed_cms))
-    t4_sites = [s for s in all_deep_sites if getattr(s, "type", 0) == 4]
-    if t4_sites:
-        pm.run_all({"t4": t4_sites})
+    # VideoProbe 默认只测 CMS，FourKProbe 默认排除 CMS/T4；两边目标不重叠时并行，
+    # 任意一边配置成“全量”时退回串行，避免同一个站点被两个探针同时写 additional。
+    def _video_target(site) -> bool:
+        if not app_settings.video_only_cms:
+            return True
+        return str((getattr(site, "additional", None) or {}).get("probe_kind") or "") == "cms"
 
-    # 3.8 第三层视频直链测速 + 4K 线路探测：只写 additional 标记，不增删站点
-    if all_deep_sites:
-        pm.run_all({"video": all_deep_sites})
-        pm.run_all({"4k": all_deep_sites})
-    # 探测结果入库：本轮探测到的站点覆盖缓存（时间戳更新）；缓存复用的站点保持旧时间戳，到期后自动重测
+    def _k4_target(site) -> bool:
+        if not app_settings.k4_exclude_cms:
+            return True
+        extra = getattr(site, "additional", None) or {}
+        if str(extra.get("probe_kind") or "") == "cms":
+            return False
+        try:
+            return int(getattr(site, "type", 0) or 0) != 1
+        except (TypeError, ValueError):
+            return True
+
+    video_ids = {id(s) for s in speed_sites if _video_target(s)}
+    k4_ids = {id(s) for s in k4_sites if _k4_target(s)}
+    can_parallel = (
+        app_settings.video_4k_parallel
+        and bool(video_ids) and bool(k4_ids)
+        and not (video_ids & k4_ids)
+    )
+    if can_parallel:
+        log_info(f"视频测速与 4K 目标不重叠，并行执行：video={len(video_ids)} 4k={len(k4_ids)}")
+        pm.run_all({"video": speed_sites, "4k": k4_sites}, parallel=True)
+    else:
+        if speed_sites:
+            pm.run_all({"video": speed_sites})
+        if k4_sites:
+            pm.run_all({"4k": k4_sites})
+    if speed_refresh or k4_refresh:
+        log_info(f"缓存分层刷新：测速={len(speed_refresh)} 4K={len(k4_refresh)}")
+    # 探测结果入库：本轮探测到的站点覆盖核心时间戳；分层刷新只更新时间戳，不动核心结果。
     probe_cache.absorb(probed_csp, probed_cms)
+    probe_cache.absorb_layers(speed_refresh, "speed")
+    probe_cache.absorb_layers(k4_refresh, "4k")
     probed_csp = list(probed_csp) + list(reused_csp)
     probed_cms = list(probed_cms) + list(reused_cms)
     probe_cache.save()

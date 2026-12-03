@@ -3,17 +3,7 @@
   "wallpaper": "",
   "logo": "",
   "spider": "",
-  "sites": [
-  {
-		"key": "py_douban11",
-		"name": "首页",
-		"type": 3,
-		"api": "https://clun.top/py/douban.py",
-		"changeable": 0,
-		"searchable": 0,
-		"filterable": 0
-  }
-  ],
+  "sites": [],
   "parses": [],
   "lives": [],
   "doh": [],

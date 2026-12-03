@@ -6,9 +6,10 @@
 - type=1/2/3 用至少 2 个不同平台样本做真实 `?url=` 解析验证：两个样本必须返回
   不同媒体地址，且媒体地址通过 m3u8/mp4 真实性校验，才判 alive；
 - 不同类型样本返回同一路媒体（host+path 相同，忽略签名 query）判 fixed_output；
-- type=0 普通嗅探用无头浏览器做验证，必须检测到真实 `<video>`、可播放时长/
-  readyState 和可访问媒体，不能只凭页面里出现媒体请求；
-- 官方样本按 `ext.flag` 选平台，CMS 播放地址只有域名匹配官方平台时才作为补充；
+- type=0 普通嗅探用无头浏览器做验证；Chromium 不带 H.264/AAC 专有编解码，
+  也通常不能原生播放 HLS，拿不到 video 元数据时保留 unverified，不据此判死；
+- 官方样本按 `ext.flag` 选平台；无 flag 的通用解析器优先用本轮 CMS 播放页/直链，
+  官方样本只作兜底；
 - 样本失效/平台不支持时只降级为 unverified，不误杀解析器。
 
 additional 输出字段（不写入 TVBox parses JSON）：
@@ -27,9 +28,11 @@ additional 输出字段（不写入 TVBox parses JSON）：
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import os
 import re
+import copy
 import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -117,6 +120,40 @@ def _build_test_url(base: str, sample: str) -> str:
     qs.append((param, sample))
     return urlunsplit((parts.scheme, parts.netloc, parts.path,
                        urlencode(qs, doseq=True), parts.fragment))
+
+
+def _is_direct_media_url(url: str) -> bool:
+    """判断样本是否本身就是媒体流；type0 需要播放页而不是裸 m3u8。"""
+    try:
+        path = urlsplit(str(url or "")).path.lower()
+    except Exception:  # noqa: BLE001
+        return False
+    return any(path.endswith(ext) for ext in (
+        ".m3u8", ".mp4", ".mkv", ".flv", ".ts", ".avi", ".mov", ".m4v",
+    ))
+
+
+def _extract_media_urls(body: str, limit: int = 5) -> List[str]:
+    """从解析器页面 HTML/JS 里提取直接媒体地址。
+
+    type0 的页面经常把真实 m3u8 写在 `var url='...'` 或 iframe 参数里；
+    Playwright 的 Chromium 不带 HLS 解码，页面不一定会发出媒体请求。
+    这里只接受 path 以媒体扩展名结尾的 URL，裸页面/播放器地址会被过滤。
+    """
+    text = (body or "").replace("\\/", "/").replace("\\u002F", "/")
+    text = html.unescape(text)
+    out: List[str] = []
+    for raw in re.findall(r"""https?://[^\s"'<>\\]+""", text)[:400]:
+        u = raw.rstrip("),;]}")
+        if u.startswith("//"):
+            u = "https:" + u
+        if not _is_direct_media_url(u):
+            continue
+        if u not in out:
+            out.append(u)
+        if len(out) >= limit:
+            break
+    return out
 
 
 def _is_login_or_error_body(text: str, ctype: str) -> bool:
@@ -261,13 +298,23 @@ class ParseProbe(BaseProbe):
     def __init__(self, timeout: int = 6, workers: int = 16,
                  config_dir: str = "", samples_path: str = "",
                  keep_unverified: bool = True, strict: bool = False,
-                 browser_sniffer=None, browser_timeout: float = 10.0):
+                 browser_sniffer=None, browser_timeout: float = 10.0,
+                 item_timeout: float | None = None,
+                 type0_workers: int = 2):
         self.timeout = max(1, int(timeout))
         self.connect_timeout = min(4, self.timeout)
         self.workers = max(1, int(workers))
+        self.type0_workers = max(1, int(type0_workers))
         self.keep_unverified = bool(keep_unverified)
         self.strict = bool(strict)
         self.browser_timeout = max(2.0, float(browser_timeout))
+        # 单条解析器的硬上限：基础请求 + 最多 4 个样本 + 最多 2 次浏览器验证。
+        # 不能用 ThreadPoolExecutor.shutdown(wait=True) 来兜底：只要有一条 requests
+        # 卡在 socket 读、DNS 或 Playwright 收尾，ex.map 就会永远停在它前面。
+        self.item_timeout = max(
+            30.0,
+            float(item_timeout) if item_timeout is not None else max(35.0, self.timeout * 5.0),
+        )
         if not config_dir:
             config_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../config"))
         self.config_dir = config_dir
@@ -281,8 +328,16 @@ class ParseProbe(BaseProbe):
         self._url_locks: Dict[str, threading.Lock] = {}
 
     def set_cms_samples(self, urls: List[str]) -> None:
-        """可选：传入本轮 CMS 播放地址；仅域名匹配官方平台时才会被采用。"""
-        self.cms_samples = [u for u in (urls or []) if isinstance(u, str)]
+        """可选：传入本轮 CMS 播放地址；播放页优先于裸媒体，供通用解析器嗅探。"""
+        seen = set()
+        pages: List[str] = []
+        media: List[str] = []
+        for u in urls or []:
+            if not isinstance(u, str) or not u or u in seen:
+                continue
+            seen.add(u)
+            (media if _is_direct_media_url(u) else pages).append(u)
+        self.cms_samples = pages + media
 
     def _url_lock(self, key: str) -> threading.Lock:
         with self._cache_lock:
@@ -316,7 +371,13 @@ class ParseProbe(BaseProbe):
     def _request_once(self, url: str, headers: Dict[str, str],
                       read_body: bool) -> Dict[str, Any]:
         last: Dict[str, Any] = {}
+        # requests 的 read timeout 只管单次 socket 读；服务端慢速滴数据时，
+        # iter_content 可能把 256KB 上限拖成几分钟。这里给每次尝试加硬截止时间。
+        # 关键是每次尝试单独计时：旧实现共用一个预算，第一次超时后第二次已经没时间，
+        # 很多慢解析器因此被直接记成 dead/timeout。
+        attempt_budget = max(4.0, float(self.timeout))
         for attempt in range(2):
+            deadline = time.monotonic() + attempt_budget
             t0 = time.perf_counter()
             try:
                 resp = self.session.get(
@@ -329,12 +390,25 @@ class ParseProbe(BaseProbe):
                 body = ""
                 if read_body:
                     buf = bytearray()
+                    # 关键：iter_content 会等缓冲区凑满才返回。服务端 1 字节/秒地滴数据时，
+                    # 只靠循环里的 deadline 检查仍会卡住；定时器到点直接关闭 response，
+                    # 从 socket 层打断阻塞读取。
+                    timer = threading.Timer(attempt_budget, resp.close)
+                    timer.daemon = True
+                    timer.start()
                     try:
-                        for chunk in resp.iter_content(8192):
+                        for chunk in resp.iter_content(1):
+                            if time.monotonic() >= deadline:
+                                raise TimeoutError(
+                                    f"body read exceeded {attempt_budget:.1f}s budget")
                             buf.extend(chunk)
                             if len(buf) >= _BODY_LIMIT:
                                 break
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError(
+                                f"body read exceeded {attempt_budget:.1f}s budget")
                     finally:
+                        timer.cancel()
                         resp.close()
                     body = bytes(buf).decode("utf-8", "ignore")
                 else:
@@ -350,6 +424,7 @@ class ParseProbe(BaseProbe):
                 res = {
                     "kind": kind, "status": status, "latency": lat, "body": body,
                     "ctype": ctype, "final_url": final_url, "error": "",
+                    "attempts": attempt + 1,
                 }
                 if kind in ("http_ok", "redirect", "blocked", "dead"):
                     return res
@@ -359,12 +434,17 @@ class ParseProbe(BaseProbe):
                     continue
                 return res
             except Exception as exc:  # noqa: BLE001
+                kind = _classify_error(str(exc))
+                if time.monotonic() >= deadline:
+                    kind = "timeout"
                 last = {
-                    "kind": _classify_error(str(exc)), "status": 0,
+                    "kind": kind, "status": 0,
                     "latency": FAIL_LATENCY, "body": "", "ctype": "",
                     "final_url": url, "error": f"{type(exc).__name__}: {exc}"[:200],
+                    "attempts": attempt + 1,
                 }
-                if attempt == 0 and last["kind"] in ("timeout", "network", "other"):
+                if (attempt == 0 and last["kind"] in (
+                        "timeout", "network", "other", "dns", "refused")):
                     time.sleep(0.3)
                     continue
                 break
@@ -398,6 +478,23 @@ class ParseProbe(BaseProbe):
         if kind == "blocked":
             return {"status": "blocked", "confidence": 40, "reason": f"http_{status}",
                     "latency": FAIL_LATENCY, "http_status": status}
+        if kind in ("dead", "status"):
+            # 解析器地址普遍需要 url/v 参数，裸地址返回 404/400/405 很常见，
+            # 不能据此判死；交给后续带样本的功能探测决定。
+            return {"status": "unverified", "confidence": 60,
+                    "reason": f"base_http_{status}", "latency": lat,
+                    "http_status": status}
+        if kind == "server":
+            # 5xx 也可能只是裸地址参数缺失/上游临时错误，带样本再测一次。
+            return {"status": "unverified", "confidence": 60,
+                    "reason": f"base_http_{status}", "latency": lat,
+                    "http_status": status}
+        if typ != 0 and kind in ("timeout", "refused", "network", "other"):
+            # type1/2/3 的裸地址常带空的 ?url=，服务端可能一直等上游而超时；
+            # 这并不代表填入样本后也不可用，必须继续做功能探测。
+            return {"status": "unverified", "confidence": 60,
+                    "reason": f"base_network_{kind}", "latency": lat,
+                    "http_status": status}
         return {"status": "dead", "confidence": 0, "reason": kind or "request_failed",
                 "latency": FAIL_LATENCY, "http_status": status}
 
@@ -414,6 +511,7 @@ class ParseProbe(BaseProbe):
         """轻量验证解析结果是不是真实媒体，而不是广告页/普通网页。
 
         m3u8 必须读到 #EXTM3U；mp4/flv/ts 看 Content-Type 或文件头；HTML 一律拒绝。
+        部分 CDN 会拒绝 Range（403/416），此时退回普通 GET，避免把可用媒体误判。
         """
         resolved = normalize_url(url)
         if not resolved:
@@ -421,13 +519,18 @@ class ParseProbe(BaseProbe):
         if is_private_host(resolved, resolve_dns=False):
             return False, "private_media", resolved
         path = urlsplit(resolved).path.lower()
-        try:
-            req_headers = dict(headers or {})
-            req_headers.update({
-                "Range": "bytes=0-2047",
-                "Accept": "application/vnd.apple.mpegurl,application/x-mpegURL,"
-                          "video/mp4,video/*,*/*;q=0.8",
-            })
+        base_headers = dict(headers or {})
+        base_headers.update({
+            "Accept": "application/vnd.apple.mpegurl,application/x-mpegURL,"
+                      "video/mp4,video/*,*/*;q=0.8",
+        })
+
+        def _fetch(use_range: bool):
+            req_headers = dict(base_headers)
+            if use_range:
+                req_headers["Range"] = "bytes=0-2047"
+            budget = max(4.0, min(float(self.timeout), 8.0))
+            deadline = time.monotonic() + budget
             resp = self.session.get(
                 resolved, headers=req_headers,
                 timeout=(min(4, self.timeout), self.timeout),
@@ -437,31 +540,62 @@ class ParseProbe(BaseProbe):
             ctype = (resp.headers.get("content-type") or "").lower()
             final_url = resp.url or resolved
             body = b""
+            timer = threading.Timer(budget, resp.close)
+            timer.daemon = True
+            timer.start()
             try:
-                for chunk in resp.iter_content(2048):
+                for chunk in resp.iter_content(1):
                     body += chunk
-                    if len(body) >= 2048:
+                    if len(body) >= 2048 or time.monotonic() >= deadline:
                         break
+                if time.monotonic() >= deadline:
+                    raise TimeoutError
             finally:
+                timer.cancel()
                 resp.close()
+            return status, ctype, final_url, body
+
+        try:
+            status, ctype, final_url, body = _fetch(True)
+            if status in (400, 403, 405, 416):
+                # Range 不被支持或防盗链只拦 Range 时，普通 GET 仍可能拿到媒体。
+                try:
+                    status, ctype, final_url, body = _fetch(False)
+                except Exception:  # noqa: BLE001
+                    pass
+        except TimeoutError:
+            return False, "media_timeout", resolved
         except Exception as exc:  # noqa: BLE001
             return False, f"media_request:{type(exc).__name__}", resolved
         if status not in (200, 206):
             return False, f"media_http:{status}", final_url
         text = body.decode("utf-8", "ignore").lstrip("\ufeff \t\r\n")
         low_text = text[:256].lower()
-        if "html" in ctype or low_text.startswith(("<!doctype", "<html", "<head", "<body")):
+        if low_text.startswith(("<!doctype", "<html", "<head", "<body")):
+            return False, "media_html", final_url
+        upper_text = text[:2048].upper()
+        # 不依赖扩展名/Content-Type：不少 CDN 用 /play?id= 这类无扩展名地址
+        # 返回 application/octet-stream 的 HLS 清单；也有 CDN 错误地标 text/html。
+        if "#EXTM3U" in upper_text:
+            return True, "m3u8", final_url
+        if "html" in ctype:
             return False, "media_html", final_url
         if ctype and "mpegurl" in ctype:
-            return (True, "m3u8", final_url) if "#EXTM3U" in text[:2048] else (False, "m3u8_no_header", final_url)
+            return False, "m3u8_no_header", final_url
         if ".m3u8" in path:
-            return (True, "m3u8", final_url) if "#EXTM3U" in text[:2048] else (False, "m3u8_no_header", final_url)
+            return False, "m3u8_no_header", final_url
         if "video/" in ctype:
             return True, "video_content_type", final_url
         if any(path.endswith(ext) for ext in (".mp4", ".flv", ".mkv", ".ts")):
             if text.startswith("FLV") or body[:1] == b"\x47" or b"ftyp" in body[:64]:
                 return True, path.rsplit(".", 1)[-1], final_url
             return False, "media_magic", final_url
+        # 无扩展名的 octet-stream：只接受明确的 TS/MP4 文件头，避免把任意二进制当媒体。
+        if "octet-stream" in ctype:
+            if body[:1] == b"\x47":
+                return True, "ts", final_url
+            if b"ftyp" in body[:64]:
+                return True, "mp4", final_url
         return False, "not_media", final_url
 
     def _functional_probe(self, item: ParseItem, base: Dict[str, Any]) -> Dict[str, Any]:
@@ -485,22 +619,56 @@ class ParseProbe(BaseProbe):
             for platform, sample in samples[:2]:
                 test_url = _build_test_url(normalize_url(item.url) or item.url, sample)
                 got = self._browser_verify(test_url, referer=test_url)
-                out_url = _browser_video_url(got)
+                if got.get("status") == "busy":
+                    # 浏览器池只是瞬间排满，稍等一次可能拿到空闲 worker；
+                    # 直接记 browser_busy 会把“没验证”当成页面无媒体/不可用。
+                    time.sleep(max(0.5, min(1.5, float(self.browser_timeout) / 8.0)))
+                    got = self._browser_verify(test_url, referer=test_url)
+                # 浏览器池已满/已熔断时不要继续排队，否则最后几条会把整轮拖住。
+                if got.get("status") in ("busy", "disabled", "circuit_open"):
+                    tried.append({
+                        "platform": platform, "sample": sample, "http": 0,
+                        "kind": got.get("status", ""), "video_ok": False,
+                        "video_count": 0, "video_duration": 0,
+                        "media_ok": False, "media_reason": "browser_unavailable",
+                        "resolved": "",
+                    })
+                    break
+                out_url = _browser_video_url(got) or str(got.get("url") or "")
                 video_ok = bool(got.get("video_ok"))
                 media_ok, media_reason, media_url = (False, "no_video", out_url)
-                if video_ok and out_url:
+                # 浏览器已拿到 status=ok 和最佳媒体候选时，即使 Chromium 因缺少
+                # H.264/AAC 编解码拿不到 duration/readyState，也要实际校验候选流。
+                if out_url and (video_ok or got.get("status") == "ok"):
                     media_headers = dict(headers)
                     media_headers["Referer"] = test_url
                     media_ok, media_reason, media_url = self._check_media(out_url, media_headers)
+                # Chromium 不能原生播 HLS，页面可能只是没发出媒体请求；
+                # 页面 HTML/JS 里若已写出真实 m3u8/mp4，补一次 HTTP 侧提取。
+                if not media_ok and not _is_direct_media_url(sample):
+                    page_res = self._request(test_url, headers, read_body=True)
+                    if page_res.get("kind") == "http_ok":
+                        for cand in _extract_media_urls(page_res.get("body", "")):
+                            if cand.lower().rstrip("/") == str(sample).lower().rstrip("/"):
+                                continue
+                            mh = dict(headers)
+                            mh["Referer"] = test_url
+                            ok2, reason2, url2 = self._check_media(cand, mh)
+                            if ok2:
+                                media_ok, media_reason, media_url = True, "html_fallback", url2
+                                break
+                            media_reason = reason2 or media_reason
                 tried.append({
                     "platform": platform, "sample": sample, "http": 0,
                     "kind": got.get("status", ""), "video_ok": video_ok,
                     "video_count": got.get("video_count", 0),
                     "video_duration": got.get("video_duration", 0),
+                    "codec_h264": got.get("codec_h264", ""),
+                    "codec_hls": got.get("codec_hls", ""),
                     "media_ok": media_ok, "media_reason": media_reason,
                     "resolved": media_url or out_url,
                 })
-                if video_ok and media_ok:
+                if media_ok:
                     outputs.append({"platform": platform, "sample": sample, "url": media_url or out_url})
             if len(outputs) >= 2:
                 identities = {_media_identity(o["url"]) for o in outputs if _media_identity(o["url"])}
@@ -520,9 +688,29 @@ class ParseProbe(BaseProbe):
                         "reason": "insufficient_samples", "latency": base.get("latency", FAIL_LATENCY),
                         "tried": tried, "outputs": outputs, "distinct_outputs": 1,
                         "sample": outputs[0]["sample"]}
-            if any(t.get("kind") in ("ok", "no_media") and not t.get("video_ok") for t in tried):
-                return {"status": "dead", "confidence": 0, "reason": "no_video",
-                        "latency": base.get("latency", FAIL_LATENCY), "tried": tried}
+            if any(t.get("kind") == "codec_unsupported" for t in tried):
+                return {"status": "unverified", "confidence": 60,
+                        "reason": "browser_codec_unsupported", "latency": base.get("latency", FAIL_LATENCY),
+                        "tried": tried}
+            if any(t.get("kind") in ("busy", "disabled", "circuit_open") for t in tried):
+                # 浏览器池繁忙/熔断说明这一条根本没验证，不能当成页面无媒体。
+                return {"status": "unverified", "confidence": 60,
+                        "reason": "browser_busy", "latency": base.get("latency", FAIL_LATENCY),
+                        "tried": tried}
+            if any(t.get("kind") == "timeout" for t in tried):
+                return {"status": "unverified", "confidence": 60,
+                        "reason": "browser_timeout", "latency": base.get("latency", FAIL_LATENCY),
+                        "tried": tried}
+            if any(t.get("kind") in ("ok", "no_media") and not t.get("video_ok")
+                   and int(t.get("video_count") or 0) > 0 for t in tried):
+                # 页面里确有 video 元素，但 Chromium 拿不到 duration/尺寸。
+                return {"status": "unverified", "confidence": 60,
+                        "reason": "browser_no_video", "latency": base.get("latency", FAIL_LATENCY),
+                        "tried": tried}
+            if any(t.get("media_reason") not in ("", "no_video") for t in tried):
+                return {"status": "unverified", "confidence": 60,
+                        "reason": "browser_media_unverified", "latency": base.get("latency", FAIL_LATENCY),
+                        "tried": tried}
             return {"status": "unverified", "confidence": 60,
                     "reason": "browser_no_media", "latency": base.get("latency", FAIL_LATENCY),
                     "tried": tried, "sample": samples[0][1]}
@@ -532,6 +720,7 @@ class ParseProbe(BaseProbe):
         blocked = 0
         outputs = []
         resolved_outputs: List[str] = []
+        base_network = str(base.get("reason", "")).startswith("base_network_")
         for platform, sample in samples:
             test_url = _build_test_url(normalize_url(item.url) or item.url, sample)
             res = self._request(test_url, headers, read_body=True)
@@ -543,6 +732,10 @@ class ParseProbe(BaseProbe):
                 continue
             if res.get("kind") != "http_ok":
                 row["reason"] = res.get("kind") or "request_failed"
+                # 裸地址网络失败时先只验证一个样本；样本仍超时就别把 4 个样本
+                # 全部耗满，避免慢解析器把单条 40s 预算拖成 probe_timeout。
+                if base_network and res.get("kind") in ("timeout", "refused", "network", "other"):
+                    break
                 continue
             ok, resolved, reason = _validate_parse_body(res.get("body", ""), res.get("ctype", ""))
             if not ok:
@@ -594,6 +787,12 @@ class ParseProbe(BaseProbe):
                     "media_verified": True}
         last_reason = next((str(t.get("reason")) for t in reversed(tried)
                             if t.get("reason")), "sample_not_parseable")
+        kinds = [str(t.get("kind") or "") for t in tried]
+        if kinds and all(k in ("timeout", "refused", "network", "other", "dns")
+                         for k in kinds):
+            return {"status": "dead", "confidence": 0,
+                    "reason": kinds[-1] or "network_failed",
+                    "latency": base.get("latency", FAIL_LATENCY), "tried": tried}
         return {"status": "unverified", "confidence": 60,
                 "reason": last_reason, "latency": base.get("latency", FAIL_LATENCY),
                 "tried": tried, "sample": samples[0][1]}
@@ -615,6 +814,8 @@ class ParseProbe(BaseProbe):
         item.additional["parse_http_status"] = base.get("http_status", 0)
         item.additional["latency"] = base.get("latency", FAIL_LATENCY)
         if base.get("status") == "dead":
+            # 这里只剩 type0 的确定性网络失败与所有类型的 DNS/SSL/no_url；
+            # type1/2/3 的 timeout/refused 已在 _base_probe 降级，会继续带样本验证。
             item.additional["parse_status"] = "dead"
             item.additional["parse_confidence"] = 0
             item.additional["parse_error"] = base.get("reason", "request_failed")
@@ -626,6 +827,7 @@ class ParseProbe(BaseProbe):
         # fixed_output/no_video 是功能层面已确认不可用，不能被 base 可达性覆盖。
         deterministic_dead = final.get("reason") in (
             "fixed_output", "no_video", "html_body", "media_html", "m3u8_no_header",
+            "timeout", "refused", "network", "other", "dns", "network_failed",
         )
         if final.get("status") == "dead" and base.get("status") in ("unverified", "blocked") \
                 and not deterministic_dead:
@@ -642,6 +844,11 @@ class ParseProbe(BaseProbe):
             "parse_media_verified": bool(final.get("media_verified")),
             "parse_distinct_outputs": int(final.get("distinct_outputs") or 0),
             "parse_tested": len(final.get("tried") or []),
+            "parse_verified_count": len(final.get("outputs") or []),
+            "parse_partial": bool(
+                final.get("status") == "unverified"
+                and len(final.get("outputs") or []) > 0
+            ),
         })
         if final.get("latency") not in (None, FAIL_LATENCY):
             item.additional["latency"] = final.get("latency")
@@ -654,12 +861,69 @@ class ParseProbe(BaseProbe):
             (int(t.get("video_count") or 0) for t in (final.get("tried") or []) if isinstance(t, dict)),
             default=0,
         )
+        item.additional["parse_browser_codec_h264"] = any(
+            bool(t.get("codec_h264")) for t in (final.get("tried") or []) if isinstance(t, dict)
+        )
+        item.additional["parse_browser_codec_hls"] = any(
+            bool(t.get("codec_hls")) for t in (final.get("tried") or []) if isinstance(t, dict)
+        )
         if not self.keep_unverified and item.additional["parse_status"] != "alive":
             item.additional["parse_status"] = "dead"
             item.additional["parse_confidence"] = 0
         if self.strict and item.additional["parse_status"] != "alive":
             item.additional["parse_status"] = "dead"
             item.additional["parse_confidence"] = 0
+        return item
+
+    def _probe_with_deadline(self, item: ParseItem) -> ParseItem:
+        """在守护线程里跑单条探测，超时后放弃结果。
+
+        递归/浏览器/requests 底层都可能卡在无法中断的 C 调用里；只靠
+        ThreadPoolExecutor 的 future 超时不够，因为 executor 的 worker 不是守护线程，
+        ``with ThreadPoolExecutor`` 退出时仍会 join 卡住的 worker。这里把每条任务的
+        真实执行放到 daemon 线程，调用方最多等 item_timeout，保证本轮一定能收尾。
+        """
+        box: Dict[str, Any] = {}
+        # 超时后原线程可能还在写 item.additional；给真实执行用副本，避免
+        # 已经返回并参与排序的 item 事后被改状态。
+        inner_item = copy.deepcopy(item)
+
+        def _runner() -> None:
+            try:
+                box["item"] = self._probe_single_parse(inner_item)
+            except BaseException as exc:  # noqa: BLE001
+                box["error"] = f"{type(exc).__name__}: {exc}"
+
+        worker = threading.Thread(
+            target=_runner, name="parse-probe-item", daemon=True)
+        worker.start()
+        worker.join(self.item_timeout)
+        if worker.is_alive():
+            log_info(
+                f"[ParseProbe] 单条超时放弃 {self.item_timeout:.0f}s "
+                f"name={item.name} url={(item.url or '')[:80]}"
+            )
+            if item.additional is None:
+                item.additional = {}
+            item.additional.update({
+                "latency": FAIL_LATENCY,
+                "parse_status": "unverified",
+                "parse_confidence": 60,
+                "parse_error": "probe_timeout",
+                "parse_http_status": int(item.additional.get("parse_http_status") or 0),
+                "parse_tested": 0,
+            })
+            return item
+        if "item" in box:
+            return box["item"]
+        if item.additional is None:
+            item.additional = {}
+        item.additional.update({
+            "latency": FAIL_LATENCY,
+            "parse_status": "unverified",
+            "parse_confidence": 60,
+            "parse_error": str(box.get("error") or "probe_error")[:120],
+        })
         return item
 
     def run(self, item_list: List[ParseItem]) -> List[ParseItem]:
@@ -674,16 +938,31 @@ class ParseProbe(BaseProbe):
         done = 0
         lock = threading.Lock()
         t0 = time.perf_counter()
+        last_activity = [t0]
+        running: Dict[int, Tuple[str, str, float]] = {}
 
         def _work(item: ParseItem) -> ParseItem:
             nonlocal done
-            res = self._probe_single_parse(item)
+            t_item = time.perf_counter()
+            with lock:
+                running[id(item)] = (item.name or "", item.url or "", t_item)
+            try:
+                res = self._probe_with_deadline(item)
+            finally:
+                with lock:
+                    running.pop(id(item), None)
+            elapsed = time.perf_counter() - t_item
+            if elapsed >= max(8.0, float(self.timeout) * 1.5):
+                log_info(f"[ParseProbe] 慢项 {elapsed:.1f}s "
+                         f"name={item.name} url={(item.url or '')[:80]} "
+                         f"error={res.additional.get('parse_error', '')}")
             kind = res.additional.get("parse_status", "dead")
             reason = str(res.additional.get("parse_error") or "none")[:48]
             with lock:
                 stats[kind] = stats.get(kind, 0) + 1
                 reasons[reason] = reasons.get(reason, 0) + 1
                 done += 1
+                last_activity[0] = time.monotonic()
                 if done % 20 == 0 or done == total:
                     log_info(f"[ParseProbe] 进度 {done}/{total}：alive={stats['alive']} "
                              f"unverified={stats['unverified']} blocked={stats['blocked']} "
@@ -692,14 +971,60 @@ class ParseProbe(BaseProbe):
 
         log_info(f"[ParseProbe] 开始探测解析器：共 {total} 条"
                  f"（唯一URL={len({p.url for p in item_list if p.url})}），"
-                 f"并发={self.workers}，读超时={self.timeout}s，"
+                 f"并发={self.workers}，type0并发={self.type0_workers}，"
+                 f"读超时={self.timeout}s，"
                  f"官方样本={sum(len(v) for v in self.samples.values())} 条，"
-                 f"保留未验证={self.keep_unverified}")
-        with ThreadPoolExecutor(max_workers=self.workers) as ex:
-            for res_item in ex.map(_work, item_list):
-                status = res_item.additional.get("parse_status", "dead")
-                if status in _KEEP_STATUS:
-                    valid_items.append(res_item)
+                 f"保留未验证={self.keep_unverified}，"
+                 f"单条上限={self.item_timeout:.0f}s")
+
+        stop_heartbeat = threading.Event()
+
+        def _heartbeat() -> None:
+            # ex.map 是按输入顺序取结果；某条卡住时，后面已完成的项仍会让 done
+            # 增长。这里只在整轮没有新完成项时提示“仍在收尾”，避免用户看到
+            # 140/155 后长时间无输出而以为进程死了。
+            while not stop_heartbeat.wait(8.0):
+                with lock:
+                    finished = done
+                    idle = time.monotonic() - last_activity[0]
+                    oldest = sorted(running.values(), key=lambda x: x[2])[:3]
+                if finished >= total:
+                    return
+                if idle >= 7.5:
+                    slow_names = "；".join(
+                        f"{name}({(time.monotonic() - start):.0f}s) "
+                        f"{(url or '')[:60]}"
+                        for name, url, start in oldest
+                    )
+                    log_info(
+                        f"[ParseProbe] 收尾中：已完成 {finished}/{total}，"
+                        f"剩余 {total - finished} 条仍在执行，"
+                        f"单条硬上限 {self.item_timeout:.0f}s"
+                        + (f"；最久未返回：{slow_names}" if slow_names else "")
+                    )
+
+        heartbeat = threading.Thread(
+            target=_heartbeat, name="parse-probe-heartbeat", daemon=True)
+        heartbeat.start()
+        def _run_batch(batch: List[ParseItem], max_workers: int) -> None:
+            if not batch:
+                return
+            with ThreadPoolExecutor(max_workers=max_workers) as ex:
+                for res_item in ex.map(_work, batch):
+                    status = res_item.additional.get("parse_status", "dead")
+                    if status in _KEEP_STATUS:
+                        valid_items.append(res_item)
+
+        try:
+            # type0 单独限流：它每条要占两次浏览器调用，和 type1/2/3 混跑时
+            # 10 个解析线程会瞬间把 browser_sniff_workers=3 的池打满，产生 browser_busy。
+            # 先跑 HTTP 类，再跑浏览器类，既隔离资源又保持整体吞吐。
+            type0_items = [x for x in item_list if _as_type(x.type) == 0]
+            http_items = [x for x in item_list if _as_type(x.type) != 0]
+            _run_batch(http_items, self.workers)
+            _run_batch(type0_items, min(self.type0_workers, self.workers))
+        finally:
+            stop_heartbeat.set()
 
         priority = {"alive": 0, "unverified": 1, "blocked": 2}
         valid_items.sort(key=lambda x: (

@@ -143,6 +143,37 @@ def compute(steps: Any) -> Dict[str, Any]:
 
     usable = u == 7
     degraded = usable and bw < 3
+
+    # 三态结论（不改变 level 的既有含义）：
+    #   verified  = detail/play/search 都实测通过
+    #   partial   = detail/play 已验证，search 未证实（searchable=0 / 关闭搜索 /
+    #               合法空列表 / 搜索报错）；这是“能看能播但搜索弱”，不是死源
+    #   unverified= detail 已验证，但 play 未验证；不能当作可用源导出
+    #   failed    = 可用层出现明确 fail，或 detail 未通过
+    detail_ok = b["detail"]
+    play_ok = b["play"]
+    search_ok = b["search"]
+    search_state = st.get("search")
+    play_state = st.get("play")
+    verified = usable
+    partial = bool(detail_ok and play_ok and search_state in (STATE_NT, STATE_FAIL))
+    partial_reason = ""
+    if partial:
+        partial_reason = "search_failed" if search_state == STATE_FAIL else "search_not_tested"
+    unverified = bool(
+        detail_ok and not verified and not partial
+        and play_state in (STATE_OK, STATE_NT)
+        and search_state in (STATE_OK, STATE_NT)
+    )
+    if verified:
+        tier = "verified"
+    elif partial:
+        tier = "partial"
+    elif unverified:
+        tier = "unverified"
+    else:
+        tier = "failed"
+
     sig = (f"DPS:{int(b['detail'])}{int(b['play'])}{int(b['search'])} "
            f"HC:{int(b['home'])}{int(b['category'])}")
     return {
@@ -151,6 +182,11 @@ def compute(steps: Any) -> Dict[str, Any]:
         "b": bw,
         "grade": grade,
         "usable": usable,
+        "verified": verified,
+        "partial": partial,
+        "partial_reason": partial_reason,
+        "unverified": unverified,
+        "tier": tier,
         "degraded": degraded,
         "sig": sig,
         "steps": st,

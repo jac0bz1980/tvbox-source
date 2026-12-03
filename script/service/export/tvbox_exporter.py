@@ -43,7 +43,8 @@ def _probe_kind_of(site) -> str:
     return "csp"
 
 
-def filter_by_probe_level(csp_list: List[CspSite], min_probe_level: int) -> List[CspSite]:
+def filter_by_probe_level(csp_list: List[CspSite], min_probe_level: int,
+                          allow_partial: bool = False) -> List[CspSite]:
     """
     按统一计分（score.py：U*100+B*10）剔除不达标的运行时站点。
 
@@ -52,7 +53,9 @@ def filter_by_probe_level(csp_list: List[CspSite], min_probe_level: int) -> List
     - 不参与的类型：csp / live / parse（只有连通性，没有五步链路）
     - min_probe_level <= 0 → 不过滤
     - probe_level 缺失（探针没跑 / 被 skip）→ 放行并记录 debug，绝不因为"没测"而删站
-    - 低于阈值 → 剔除；逐站记录走 debug，任务级汇总走 info
+    - 低于阈值 → 剔除；allow_partial=True 时，probe_tier=partial
+      （detail/play 已实测通过、search 明确未测）可越过阈值放行
+    - 逐站记录走 debug，任务级汇总走 info
     """
     out = []
     filtered_kinds = ("py", "js", "jar", "cms", "t4")
@@ -74,9 +77,19 @@ def filter_by_probe_level(csp_list: List[CspSite], min_probe_level: int) -> List
             continue
         real_level = additional.get("probe_level") or 0
         if real_level < min_probe_level:
+            tier = str(additional.get("probe_tier") or "").strip().lower()
+            if allow_partial and tier == "partial":
+                log_info(
+                    f"导出放行（partial）key={site.key} kind={kind} name={site.name} "
+                    f"probe_level={real_level} < 阈值={min_probe_level} "
+                    f"sig={(additional.get('probe_bits') or {}).get('sig')}"
+                )
+                out.append(site)
+                continue
             log_debug(
                 f"导出剔除 key={site.key} kind={kind} name={site.name} "
                 f"probe_level={real_level} < 阈值={min_probe_level} "
+                f"tier={tier or '-'} "
                 f"sig={(additional.get('probe_bits') or {}).get('sig')}"
             )
             continue
@@ -161,8 +174,8 @@ class TvBoxExporter(BaseExporter):
             # ==========④按统一计分 probe_level 剔除不达标站点（csp 脚本源 + cms 接口源）==========
             if task.probe_level:
                 csp_before, cms_before = len(work_csp), len(work_cms)
-                work_csp = filter_by_probe_level(work_csp, task.probe_level)
-                work_cms = filter_by_probe_level(work_cms, task.probe_level)
+                work_csp = filter_by_probe_level(work_csp, task.probe_level, task.allow_partial)
+                work_cms = filter_by_probe_level(work_cms, task.probe_level, task.allow_partial)
                 log_info(
                     f"任务[{task.FileName}] probe_level>={task.probe_level} 过滤："
                     f"csp {csp_before}->{len(work_csp)}（剔除 {csp_before - len(work_csp)}），"

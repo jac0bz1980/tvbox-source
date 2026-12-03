@@ -14,6 +14,10 @@ class ExportTaskItem:
     parses_num: Optional[int] = None
     lives_num: Optional[int] = None
     probe_level: Optional[int] = None
+    # 是否允许 probe_tier=partial 的站点越过 probe_level 阈值：
+    # partial = detail/play 已实测通过，search 明确未测（如 searchable=0）。
+    # 默认 false，严格档行为不变。
+    allow_partial: bool = False
     # 指定模板文件（相对 config 目录或绝对路径）；空=用默认 template.json
     TemplateFile: str = ""
     # 导出过滤（可选）：speed_min_kbps 按实测吞吐（KB/s）删站；only_4k=True 只导出实测 4K 站点

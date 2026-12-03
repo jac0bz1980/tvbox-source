@@ -32,6 +32,7 @@ from script.utils.url_safety import (
     normalize_url,
 )
 from script.service.probe import ffprobe_helper
+from script.service.probe import score
 from script.service.probe.ffprobe_helper import ffprobe_measure_speed, judge_speed
 
 # 页面里常见的播放地址形态：m3u8 / mp4 / flv；只做正则粗嗅探，不做完整解析
@@ -350,9 +351,15 @@ class VideoProbe:
         self.parser_resolver = parser_resolver
 
     # ---------------- 素材解析 ----------------
-    @staticmethod
-    def _raw_candidates(extra: dict) -> List[str]:
-        """收集站点所有可用播放素材（归一化、去私网、按优先级）。"""
+    _KIND_RANK = {"direct": 0, "stream": 0, "html": 1, "parse": 2, "token": 2, "cloud": 4, "p2p": 4}
+
+    @classmethod
+    def _raw_candidates(cls, extra: dict) -> List[str]:
+        """收集站点所有可用播放素材（归一化、去私网、按可测类型排序）。
+
+        play_lines 只取每条线路第一集；play_candidates_all 是 CMS 完整线路池。
+        先测 direct/html，避免前 3 条都是网盘/P2P/解析页时漏掉真正的 m3u8。
+        """
         cands: List[str] = []
 
         def _add(value: Any) -> None:
@@ -366,10 +373,19 @@ class VideoProbe:
             _add(extra["sniffed_url"])
         for value in (extra.get("play_url"), extra.get("play_page_url"), extra.get("sniff_url")):
             _add(value)
-        for line in (extra.get("play_lines") or [])[:4]:
-            url = line.get("url") if isinstance(line, dict) else ""
-            _add(url)
-        return list(dict.fromkeys(cands))
+        for line in (extra.get("play_lines") or [])[:8]:
+            _add(line.get("url") if isinstance(line, dict) else "")
+        for line in (extra.get("play_candidates_all") or [])[:16]:
+            if isinstance(line, dict):
+                _add(line.get("url") or line.get("play_url"))
+            else:
+                _add(line)
+        unique = list(dict.fromkeys(cands))
+        unique.sort(key=lambda u: (
+            cls._KIND_RANK.get(score.classify_play_kind(u), 3),
+            -_media_score(u),
+        ))
+        return unique
 
     @staticmethod
     def _probe_kind(item: Any) -> str:
@@ -395,7 +411,7 @@ class VideoProbe:
         if self.parser_resolver is not None and getattr(self.parser_resolver, "available", False):
             platform = self.parser_resolver.platform_for(page)
             if platform:
-                got = self.parser_resolver.resolve(page, timeout=self.sniff_timeout)
+                got = self.parser_resolver.resolve_any(page, timeout=self.sniff_timeout)
                 extra["parser_attempt"] = True
                 extra["parser_status"] = got.get("reason", "")
                 if got.get("ok") and got.get("url"):
@@ -434,7 +450,13 @@ class VideoProbe:
             referer = f"{parsed.scheme}://{parsed.netloc}/" if parsed.netloc else ""
         except Exception:  # noqa: BLE001
             referer = ""
-        return {"Referer": referer} if referer else {}
+        extra = getattr(item, "additional", None) or {}
+        play_headers = extra.get("play_headers") if isinstance(extra, dict) else None
+        headers = {"Referer": referer} if referer else {}
+        if isinstance(play_headers, dict):
+            headers.update({str(k): str(v) for k, v in play_headers.items()
+                            if str(k).strip() and isinstance(v, (str, int, float, bool))})
+        return headers
 
     # ---------------- 单站任务 ----------------
     def _probe_one(self, item: Any):
@@ -442,6 +464,10 @@ class VideoProbe:
         extra = getattr(item, "additional", None)
         if extra is None:
             return item, "no_additional"
+        # 每轮先清掉旧测速字段，避免上次 speed_kbps 残留让失败站点继续过阈值。
+        for key in list(extra.keys()):
+            if key.startswith("speed_") or key == "video_ok":
+                extra.pop(key, None)
         cands = self._raw_candidates(extra)
         if not cands:
             # 有播放地址但形态不可直测（token/网盘/解析/P2P）：记 no_media，导出层不因此删站

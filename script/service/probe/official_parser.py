@@ -185,6 +185,98 @@ class OfficialParserResolver:
                     return {"ok": True, "url": got["url"], "reason": "parser_page_browser"}
         return {"ok": True, "url": url, "reason": reason or "ok"}
 
+    def _generic_candidates(self, limit: int = 2) -> List[ParseItem]:
+        """任意页可用的通用解析器：不再要求 platform flag 匹配。
+
+        很多 parse/jx 源使用自建站/短链页，页面 URL 不属于任何官方平台；
+        只按 flag 匹配会直接落到 not_official。这里按解析器状态排序后取前 N 个，
+        用于官方平台未命中时的受控回退。
+        """
+        with self._lock:
+            out = []
+            for p in self._parsers:
+                if _as_type(getattr(p, "type", 1)) == 0:
+                    continue
+                if not normalize_url(getattr(p, "url", "")):
+                    continue
+                out.append(p)
+            out.sort(key=lambda p: (
+                _STATUS_RANK.get(str(getattr(p, "status", None)
+                                     or (getattr(p, "additional", {}) or {}).get("parse_status")
+                                     or ""), 4),
+                len(str(getattr(p, "url", "") or "")),
+            ))
+            return out[:max(1, int(limit))]
+
+    def resolve_generic(self, page_url: str, timeout: Optional[float] = None,
+                        limit: int = 2) -> Dict[str, Any]:
+        """非官方页 → 通用解析器回退；结果按 page|generic 独立缓存。"""
+        page = normalize_url(page_url)
+        if not page or not page.lower().startswith(("http://", "https://")):
+            return {"ok": False, "url": "", "reason": "page_not_http",
+                    "platform": "generic", "tried": []}
+        if is_private_host(page, resolve_dns=True):
+            return {"ok": False, "url": "", "reason": "page_private",
+                    "platform": "generic", "tried": []}
+        cache_key = f"generic|{page}"
+        with self._lock:
+            hit = self._cache.get(cache_key)
+            if hit is not None:
+                return hit
+            candidates = self._generic_candidates(limit)
+        if not candidates:
+            result = {"ok": False, "url": "", "reason": "no_generic_parser",
+                      "platform": "generic", "tried": []}
+            with self._lock:
+                self._cache[cache_key] = result
+            return result
+
+        effective_timeout = max(1.0, min(float(timeout), 8.0)) if timeout is not None else self.timeout
+        tried: List[Dict[str, Any]] = []
+        for parser in candidates:
+            got = self._call_parser(parser, page, timeout=effective_timeout)
+            tried.append({
+                "name": _parser_name(parser),
+                "type": _as_type(getattr(parser, "type", 1)),
+                "ok": bool(got.get("ok")),
+                "reason": got.get("reason", ""),
+            })
+            if got.get("ok") and got.get("url"):
+                result = {
+                    "ok": True, "url": got["url"], "reason": got.get("reason", ""),
+                    "platform": "generic", "parser": _parser_name(parser),
+                    "tried": tried,
+                }
+                with self._lock:
+                    self._cache[cache_key] = result
+                log_debug(f"[GenericParser] 解析成功 parser={result['parser']} "
+                          f"url={page[:80]} → {result['url'][:100]}")
+                return result
+        result = {"ok": False, "url": "", "reason": "all_generic_parser_failed",
+                  "platform": "generic", "tried": tried}
+        with self._lock:
+            self._cache[cache_key] = result
+        log_debug(f"[GenericParser] 解析失败 tried={len(tried)} url={page[:80]}")
+        return result
+
+    def resolve_any(self, page_url: str, timeout: Optional[float] = None,
+                    generic_limit: int = 2) -> Dict[str, Any]:
+        """官方平台优先，失败/非官方页再走通用解析器。"""
+        official = self.resolve(page_url, timeout=timeout)
+        if official.get("ok"):
+            return official
+        # 页面本身非法/私网时不必再试通用解析器；官方平台无专用 parser 或全部失败时
+        # 仍允许通用 parser 尝试，否则自建播放页/小众平台会永远停在 no_parser。
+        if official.get("reason") in ("page_not_http", "page_private"):
+            return official
+        generic = self.resolve_generic(page_url, timeout=timeout, limit=generic_limit)
+        if generic.get("ok"):
+            return generic
+        # 保留官方尝试链，便于报告里看到为什么没命中
+        official["generic_tried"] = generic.get("tried", [])
+        official["generic_reason"] = generic.get("reason", "")
+        return official
+
     def resolve(self, page_url: str, timeout: Optional[float] = None) -> Dict[str, Any]:
         """官方播放页 → 真实地址。
 

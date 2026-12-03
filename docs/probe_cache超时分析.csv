@@ -1,0 +1,146 @@
+﻿缓存键,站点名,类型,站点状态,测速状态,4K状态,超时环节,当前配置/上限,可调性,证据
+csp:海洋听书,👂海洋听书,js,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:非凡资源,非凡资源.py,py,ok,failed,skipped,测速开流6s；4K片名补采8s,"ffprobe open_timeout=min(6,...)，硬编码；4k_title_timeout=8 / 4k_site_timeout=60",否，配置不可调；需改代码或重试；可调，建议12；仅影响4K补采,open_fail: ffprobe 超时>6.0s；RuntimeTimeout: searchContent 超过 8.0s
+csp:猎手影视,烈兽┃APP,py,ok,below_threshold,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:js_亲子,👨‍👨‍👧亲子教育,js,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:MiFun动漫,MiFun动漫.py,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:荣荣影视.py,荣荣影视.py,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:55影院,55影院.py,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:低端影视短剧,低端影视短剧.py,py,b,failed,,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:山楂影视,💥｜山楂 | 影视,py,d,no_url,,源码内部HTTP超时,源码内 request timeout（约5/15s），外层30s不生效,否，需按源调整/重试；增大外层无效,"home: ConnectTimeout: HTTPConnectionPool(host='qkys.qukanwh.com', port=80): Max retries exceeded with url: /api/v1/app/screen/screenType (Caused by ConnectTimeoutError(<urllib3.connection.HTTPConnection object at 0x7f3af6f48980>, 'Connection to qkys.qukanwh.com timed out. (connect timeout=5)')); homeVideo: ConnectTimeout: HTTPConnectionPool(host='qkys.qukanwh.com', port=80): Max retries exceeded with url: /api/v1/app/screen/screenMovie (Caused by ConnectTimeoutError(<urllib3.connection.HTTPConne"
+csp:py_YYMP3,YYMP3[py],py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:lf_live10_min,📺︎可欣电视,js,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:韩小圈,韩小圈,py,b,failed,,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_fqdm,番茄动漫[py],py,ok,below_threshold,no_media,测速开流6s；4K开流12s,"ffprobe open_timeout=min(6,...)，硬编码；4k_timeout=12",否，配置不可调；需改代码或重试；可调，建议16；仅影响4K,open_fail: ffprobe 超时>6.0s；open_fail:https://hnts.ymuuy.com:65/hls/953/202610; ffprobe 超时>12.0s
+csp:剧下饭,❤主08┃3840,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_kkys,可可追剧[py],py,ok,below_threshold,label_only,4K片名补采8s,4k_title_timeout=8 / 4k_site_timeout=60,可调，建议12；仅影响4K补采,PyRuntimeError: init 失败: RuntimeTimeout: init 超过 8.0s
+csp:py_libvio,LIBVIO[py],py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_qiyoudy,奇优影视[py],py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_云端,云端影视[py],py,d,no_url,,源码内部HTTP超时,源码内 request timeout（约5/15s），外层30s不生效,否，需按源调整/重试；增大外层无效,"init 失败: PyRuntimeError: init 失败: ConnectTimeout: HTTPSConnectionPool(host='ydysdynamicdomainname.68.gy', port=10678): Max retries exceeded with url: /c9m2js298x82h6/l9m8bx23j2o2p9q/dynamicdomainname.txt (Caused by ConnectTimeoutError(<urllib3.connection.HTTPSConnection object at 0x7f3af8a19430>, 'Connection to ydysdynamicdomainname.68.gy timed out. (connect timeout=5)'))"
+csp:鬼片之家,鬼片之家.py,py,b,failed,,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_Asyouwish,如意[py],py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:ik4k.py,ik4k.py,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:高清点播4Kpy,高清点播4K,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:西瓜短剧,🍉西瓜短剧,py,ok,failed,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:无极影视1,🐻‍❄️无极影视1,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:央视频,🍊小橙子央视频,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_juok3,剧OK[py],py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_feiniuyingshi,🎬影视｜飞牛影视,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:韩国电影网,🍊韩国电影网,py,ok,below_threshold,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_xlys,雪落影视[py],py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:搜剧AI,🔍搜剧AI,py,ok,below_threshold,label_only,4K片名补采8s,4k_title_timeout=8 / 4k_site_timeout=60,可调，建议12；仅影响4K补采,site_timeout
+csp:AI搜剧,🔎AI搜剧,py,ok,failed,skipped,测速开流6s；4K片名补采8s,"ffprobe open_timeout=min(6,...)，硬编码；4k_title_timeout=8 / 4k_site_timeout=60",否，配置不可调；需改代码或重试；可调，建议12；仅影响4K补采,open_fail: ffprobe 超时>6.0s；RuntimeTimeout: searchContent 超过 8.0s
+csp:网飞猫影视,🐈网飞猫影视,py,ok,below_threshold,none,4K片名补采8s,4k_title_timeout=8 / 4k_site_timeout=60,可调，建议12；仅影响4K补采,RuntimeTimeout: searchContent 超过 8.0s
+csp:樱花影视,樱花影视.py,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:滴答影院,💧滴答影院,py,ok,failed,label_only,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_pianku4k,片库[py],py,ok,ok,insufficient_sample,4K阶段1200s,4k_phase_timeout=1200 / 4k_site_timeout=60,不建议单纯加大；应降sample/线路数,phase_timeout:1200s (site_timeout=60s)
+csp:追剧猫,🐈追剧猫,py,ok,failed,unsupported_encoding,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:66影视1,💵66影视1,py,ok,ok,none,测速开流6s；源码内部HTTP超时,"ffprobe open_timeout=min(6,...)，硬编码；源码内 request timeout（约5/15s），外层30s不生效",否，配置不可调；需改代码或重试；否，需按源调整/重试；增大外层无效,"open_fail: ffprobe 超时>6.0s；直链不可达：ReadTimeout: HTTPSConnectionPool(host='cdn.yzzy32-play.com', port=443): R"
+csp:py_pynew074duanjudaquan,📱短剧｜py_new_074_短剧大全,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:wzxxcz_3f04880b66f0,分享咕噜,py,b,failed,,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:达达兔影视3,🐇达达兔影视3,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:猎手,💡猎手影视,py,ok,below_threshold,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:drpy_js_童趣,💥童趣(少儿),js,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_yunduoshipin,🎬影视｜云朵视频,py,ok,below_threshold,none,测速开流6s；测速读窗口19s,"ffprobe open_timeout=min(6,...)，硬编码；FFPROBE_RUN_TIMEOUT=25，open6后余19；ffprobe_window=15",否，配置不可调；需改代码或重试；有限：缩短ffprobe_window可缓解，但会降低采样代表性；增大总预算需改代码,open_fail: ffprobe 超时>6.0s；ffprobe 超时>19.0s
+csp:py_云速,云速影视[py],py,d,no_url,,源码内部HTTP超时,源码内 request timeout（约5/15s），外层30s不生效,否，需按源调整/重试；增大外层无效,"ConnectTimeout: HTTPConnectionPool(host='110.42.110.224', port=1133): Max retries exceeded with url: /api.php/getappapi.index/searchList (Caused by ConnectTimeoutError(<urllib3.connection.HTTPConnection object at 0x7f3af7dddd30>, 'Connection to 110.42.110.224 timed out. (connect timeout=10)'))"
+csp:py_pynew026wujidianying,🎬影视｜py_new_026_无极电影_,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_jieyingshi,界影视[py],py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:drpy_js_有声小说吧,有声小说吧,js,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:ddyy,🥛低端影视,py,ok,below_threshold,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:猎手.py,猎手.py,py,ok,below_threshold,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_pynew011zhenlangying,🎬影视｜py_new_011_真狼影视,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_shanzha,山楂影视[py],py,d,no_url,,源码内部HTTP超时,源码内 request timeout（约5/15s），外层30s不生效,否，需按源调整/重试；增大外层无效,"home: ConnectTimeout: HTTPConnectionPool(host='qkys.qukanwh.com', port=80): Max retries exceeded with url: /api/v1/app/screen/screenType (Caused by ConnectTimeoutError(<urllib3.connection.HTTPConnection object at 0x7f3af6f48890>, 'Connection to qkys.qukanwh.com timed out. (connect timeout=5)')); homeVideo: ConnectTimeout: HTTPConnectionPool(host='qkys.qukanwh.com', port=80): Max retries exceeded with url: /api/v1/app/screen/screenMovie (Caused by ConnectTimeoutError(<urllib3.connection.HTTPConne"
+csp:初见影视,🍊初见影视,py,b,failed,label_only,测速开流6s；4K片名补采8s,"ffprobe open_timeout=min(6,...)，硬编码；4k_title_timeout=8 / 4k_site_timeout=60",否，配置不可调；需改代码或重试；可调，建议12；仅影响4K补采,open_fail: ffprobe 超时>6.0s；RuntimeTimeout: searchContent 超过 8.0s
+csp:石榴短剧,🍊石榴短剧,py,b,below_threshold,,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:量子资源网,🍊量子资源网,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_chujianyingshi,🎬影视｜初见影视,py,ok,below_threshold,label_only,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_mifun,MiFun｜动漫,py,b,failed,,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:咕噜咕噜,🍊咕噜咕噜,py,ok,failed,ok,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:wzxxcz_7b394ac21dbf,分享猎手,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:兔岛影院,🐇兔岛影院,py,b,failed,,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_hongguo,红果[py],py,b,failed,no_media,4K片名补采8s,4k_title_timeout=8 / 4k_site_timeout=60,可调，建议12；仅影响4K补采,RuntimeTimeout: searchContent 超过 8.0s
+csp:drpy_365,💖分享年年,js,b,failed,,浏览器嗅探10s,browser_sniff_timeout=10,可调，建议15；仅影响动态页嗅探,browser_sniff_status=timeout
+csp:Easy-EmbyJS,简易 | Emby免扫4K,js,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_pynew033shiliuduanju,📱短剧｜py_new_033_石榴短剧,py,b,below_threshold,,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:剧下饭4Kpy,剧下饭4K,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:麻花影视2,🌯麻花影视2,py,ok,below_threshold,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:咕噜咕噜4K  完美版py,咕噜咕噜4K  完美版,py,b,failed,,测速开流6s；源码内部HTTP超时,"ffprobe open_timeout=min(6,...)，硬编码；源码内 request timeout（约5/15s），外层30s不生效",否，配置不可调；需改代码或重试；否，需按源调整/重试；增大外层无效,"open_fail: ffprobe 超时>6.0s；直链不可达：ReadTimeout: HTTPSConnectionPool(host='svip.feifei-play.com', port=443): "
+csp:hxq,🥨韩小圈,py,b,failed,,测速读窗口19s,FFPROBE_RUN_TIMEOUT=25，open6后余19；ffprobe_window=15,有限：缩短ffprobe_window可缓解，但会降低采样代表性；增大总预算需改代码,ffprobe 超时>19.0s
+csp:py_pynew096baihuayingyu,🎬影视｜py_new_096_百花影院,py,b,no_url,,源码内部HTTP超时,源码内 request timeout（约5/15s），外层30s不生效,否，需按源调整/重试；增大外层无效,"直链不可达：ReadTimeout: HTTPSConnectionPool(host='v2.yzzy5-play.com', port=443): Rea"
+csp:影视大全2,🍊影视大全2,py,b,no_url,,源码内部HTTP超时,源码内 request timeout（约5/15s），外层30s不生效,否，需按源调整/重试；增大外层无效,"直链不可达：ReadTimeout: HTTPSConnectionPool(host='player.yzzy37-play.vip', port=443)"
+csp:全能影视,🍊全能影视,py,b,below_threshold,,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_hanxiaoquan,🎬影视｜韩小圈,py,b,failed,,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:vidhub视频库,🍊vidhub视频库,py,ok,below_threshold,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_juxiafan4kyingshi,🎬影视｜剧下饭4K影视,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:dr_童趣,🧗‍┃童趣┃播视,js,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:追影猫,🐈追影猫,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:晴天影视2,🌤️晴天影视2,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_shanshuiyingyuan,🎬影视｜山水影院,py,ok,below_threshold,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_wuwuduanju,📱短剧｜五五短剧,py,b,below_threshold,,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_senlinyingshi,🎬影视｜森林影视,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_99duanjuwang,📱短剧｜99短剧网,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_pynew1016080yingshi,🎬影视｜py_new_101_6080影视,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_haojuyingshi,🎬影视｜好剧影视,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_pynew100aikanjiqiren,🎬影视｜py_new_100_爱看机器人,py,ok,failed,resolver_error,测速开流6s；4K片名补采8s,"ffprobe open_timeout=min(6,...)，硬编码；4k_title_timeout=8 / 4k_site_timeout=60",否，配置不可调；需改代码或重试；可调，建议12；仅影响4K补采,open_fail: ffprobe 超时>6.0s；RuntimeTimeout: detailContent 超过 8.0s
+csp:wzxxcz_2856630d886b,咕噜咕噜,py,b,failed,,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_lianggebtyingshi,🎬影视｜两个BT影视,py,b,sniff_failed,,浏览器嗅探10s,browser_sniff_timeout=10,可调，建议15；仅影响动态页嗅探,browser_sniff_status=timeout
+csp:py_zhizhiyingshi,🎬影视｜枝枝影视,py,b,failed,,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:茶杯虎影视,🦊茶杯虎影视,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:Gimy劇迷,🍊Gimy劇迷,py,ok,below_threshold,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_pynew094caijijuhe,🎬影视｜py_new_094_采集聚合,py,ok,below_threshold,skipped,4K片名补采8s,4k_title_timeout=8 / 4k_site_timeout=60,可调，建议12；仅影响4K补采,RuntimeTimeout: searchContent 超过 8.0s
+csp:酷奇js,🎤酷奇┃MV,js,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:Emby4K,Emby4K免扫(js),js,ok,failed,ok,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:wzxxcz_2f7177104166,猎手,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_4kmppy,py_4kmp,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:4k影视py,4k影视,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_changzhangyingshi,🎬影视｜厂长影视,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:apple,apple[js],js,ok,failed,label_only,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_pynew10555yingyuan,🎬影视｜py_new_105_55影院,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:快乐影院,💵快乐影院,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+cms:创享,创享 | 采集,cms,ok,below_threshold,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+cms:wujin2,🍀无尽ME,cms,b,failed,skipped,测速读窗口19s,FFPROBE_RUN_TIMEOUT=25，open6后余19；ffprobe_window=15,有限：缩短ffprobe_window可缓解，但会降低采样代表性；增大总预算需改代码,ffprobe 超时>19.0s
+cms:金鹰,金鹰 | 采集,cms,ok,failed,skipped,测速开流6s；测速读窗口19s,"ffprobe open_timeout=min(6,...)，硬编码；FFPROBE_RUN_TIMEOUT=25，open6后余19；ffprobe_window=15",否，配置不可调；需改代码或重试；有限：缩短ffprobe_window可缓解，但会降低采样代表性；增大总预算需改代码,open_fail: ffprobe 超时>6.0s；ffprobe 超时>19.0s
+cms:feifan,🍀非凡资源,cms,ok,failed,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+cms:非凡,非凡 | 采集,cms,ok,failed,skipped,测速开流6s；浏览器嗅探10s,"ffprobe open_timeout=min(6,...)，硬编码；browser_sniff_timeout=10",否，配置不可调；需改代码或重试；可调，建议15；仅影响动态页嗅探,open_fail: ffprobe 超时>6.0s；browser_sniff_status=timeout
+cms:大众影视,大众影视,cms,ok,failed,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+cms:feifanapi,🍀非凡API,cms,ok,failed,skipped,测速开流6s；浏览器嗅探10s,"ffprobe open_timeout=min(6,...)，硬编码；browser_sniff_timeout=10",否，配置不可调；需改代码或重试；可调，建议15；仅影响动态页嗅探,open_fail: ffprobe 超时>6.0s；browser_sniff_status=timeout
+cms:niuniu,🍀牛牛点播,cms,ok,failed,skipped,测速TCP连接超时,ffmpeg TCP/连接层超时,低：疑似CDN/线路问题，单纯加大超时通常无效,open_fail: https://v13.gghijk.com/yyv13/202610/11/79h9JaaK4m27/video/index.m3u8: Connection timed out
+cms:uku88,🍀U酷资源88,cms,ok,failed,skipped,浏览器嗅探10s,browser_sniff_timeout=10,可调，建议15；仅影响动态页嗅探,browser_sniff_status=timeout
+cms:zuida,🍀最大资源,cms,ok,failed,skipped,测速TCP连接超时,ffmpeg TCP/连接层超时,低：疑似CDN/线路问题，单纯加大超时通常无效,open_fail: https://v13.zuidazym3u8.com/yyv13/202610/11/79h9JaaK4m27/video/index.m3u8: Connection timed out
+cms:wsycj,4K采集┃测试,cms,ok,failed,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+cms:wujin,🍀无尽资源,cms,ok,failed,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+cms:haihua,🍀海豚资源,cms,ok,failed,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+cms:feifan1,🍀非凡线路1,cms,ok,failed,skipped,测速开流6s；浏览器嗅探10s,"ffprobe open_timeout=min(6,...)，硬编码；browser_sniff_timeout=10",否，配置不可调；需改代码或重试；可调，建议15；仅影响动态页嗅探,open_fail: ffprobe 超时>6.0s；browser_sniff_status=timeout
+cms:yaya,🍀丫丫点播,cms,ok,failed,skipped,测速TCP连接超时,ffmpeg TCP/连接层超时,低：疑似CDN/线路问题，单纯加大超时通常无效,open_fail: https://v13.rstuuv.com/yyv13/202610/11/79h9JaaK4m27/video/index.m3u8: Connection timed out
+cms:taopian,🕹️淘片┃采集,cms,ok,failed,skipped,测速读窗口19s,FFPROBE_RUN_TIMEOUT=25，open6后余19；ffprobe_window=15,有限：缩短ffprobe_window可缓解，但会降低采样代表性；增大总预算需改代码,ffprobe 超时>19.0s
+cms:jisu,🍀极速资源,cms,ok,below_threshold,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+cms:wujincc,🍀无尽CC,cms,b,failed,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+cms:无尽,无尽 | 采集,cms,b,failed,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+cms:量子资源,🥑┃量子┃资源,cms,ok,ok,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+cms:樱花,樱花 | 采集,cms,ok,failed,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+cms:baofeng2,🍀暴风APP,cms,ok,failed,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+cms:huya,🍀虎牙资源,cms,ok,failed,skipped,测速读窗口19s,FFPROBE_RUN_TIMEOUT=25，open6后余19；ffprobe_window=15,有限：缩短ffprobe_window可缓解，但会降低采样代表性；增大总预算需改代码,ffprobe 超时>19.0s
+cms:suonisd,🍀索尼-闪电,cms,ok,failed,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_pynew077douhuayingsh,🎬影视｜py_new_077_豆花影视,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_pynew079diekayingshi,🎬影视｜py_new_079_蝶卡影视,py,ok,failed,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_pynew086damahou,🎬影视｜py_new_086_大马猴,py,ok,ok,no_media,4K开流12s,4k_timeout=12,可调，建议16；仅影响4K,open_fail:ffprobe 超时>12.0s; ffprobe 超时>12.0s
+csp:py_pynew049kanjuai,🎬影视｜py_new_049_看剧AI,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_pynew107fofoyingyuan,🎬影视｜py_new_107_FoFo影院,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_pynew083diduanyingsh,🎬影视｜py_new_083_低端影视,py,ok,failed,none,测速开流6s；测速TCP连接超时,"ffprobe open_timeout=min(6,...)，硬编码；ffmpeg TCP/连接层超时",否，配置不可调；需改代码或重试；低：疑似CDN/线路问题，单纯加大超时通常无效,open_fail: ffprobe 超时>6.0s；open_fail: https://vod.feifei-video.com/20251219/33754_6bcbf359/index.m3u8: Connection timed out
+csp:py_pynew017yingzhikongd,🎌动漫｜py_new_017_樱之空动漫,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_dubokuyingshi,🎬影视｜独播库,py,ok,failed,none,测速读窗口19s,FFPROBE_RUN_TIMEOUT=25，open6后余19；ffprobe_window=15,有限：缩短ffprobe_window可缓解，但会降低采样代表性；增大总预算需改代码,ffprobe 超时>19.0s
+csp:py_pynew047maitianyingy,🎬影视｜py_new_047_麦田影院,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_pynew052kaiduanyings,🎬影视｜py_new_052_开端影视,py,ok,ok,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:森林影院,🌲森林影院,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:py_pynew045mofayingshi,🎬影视｜py_new_045_魔法影视,py,timeout,no_url,,ScriptProbe 30s,SCRIPT_PROBE_TIMEOUT=30,可调，建议45；需复测确认,timeout>30s
+csp:番茄酱影视,🍅番茄酱影视,py,ok,failed,label_only,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:饭搭子影视,🍗饭搭子影视,py,b,below_threshold,,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:果果短剧1,🍎果果短剧1,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:wzxxcz_f8d1ac53b6b9,毒舌影视,py,ok,failed,unsupported_encoding,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_pynew032shijueyingyu,🎬影视｜py_new_032_视觉影院,py,ok,ok,label_only,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_xiariyingyuan,🎬影视｜夏日影院,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+csp:py_pynew071fandaziyings,🎬影视｜py_new_071_饭搭子影视,py,ok,failed,none,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+cms:索尼,索尼 | 采集 ,cms,ok,failed,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s
+cms:U酷资源風,影视 • 尤酷[直连],cms,ok,failed,skipped,浏览器嗅探10s,browser_sniff_timeout=10,可调，建议15；仅影响动态页嗅探,browser_sniff_status=timeout
+cms:淘片资源,❤淘片资源,cms,ok,failed,skipped,测速读窗口19s,FFPROBE_RUN_TIMEOUT=25，open6后余19；ffprobe_window=15,有限：缩短ffprobe_window可缓解，但会降低采样代表性；增大总预算需改代码,ffprobe 超时>19.0s
+cms:新浪,新浪 | 采集,cms,ok,below_threshold,skipped,测速开流6s,"ffprobe open_timeout=min(6,...)，硬编码",否，配置不可调；需改代码或重试,open_fail: ffprobe 超时>6.0s

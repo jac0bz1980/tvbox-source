@@ -35,7 +35,7 @@
       "TemplateFile": "",
       "probe_level": 700,
       "parses_num": 50,
-      "lives_num": 10,
+      "lives_num": 0,
       "Rename": true
     },
     {
@@ -51,7 +51,7 @@
       "TemplateFile": "",
       "probe_level": 700,
       "parses_num": 50,
-      "lives_num": 10,
+      "lives_num": 0,
       "Rename": true
     },
     {
@@ -68,7 +68,7 @@
       "probe_level": 700,
       "only_4k": true,
       "parses_num": 50,
-      "lives_num": 10,
+      "lives_num": 0,
       "Rename": false
     },
     {
@@ -81,7 +81,7 @@
       "TemplateFile": "",
       "probe_level": 700,
       "parses_num": 50,
-      "lives_num": 10,
+      "lives_num": 0,
       "Rename": false
     },
     {
@@ -94,7 +94,7 @@
       "TemplateFile": "",
       "probe_level": 700,
       "parses_num": 50,
-      "lives_num": 10,
+      "lives_num": 0,
       "Rename": false
     },
     {
@@ -108,7 +108,7 @@
       "probe_level": 700,
       "speed_min_kbps": 150,
       "parses_num": 50,
-      "lives_num": 10,
+      "lives_num": 0,
       "Rename": true
     },
     {
@@ -124,8 +124,25 @@
       "TemplateFile": "",
       "probe_level": 700,
       "parses_num": 50,
-      "lives_num": 10,
+      "lives_num": 0,
       "Rename": true
+    },
+    {
+      "FileName": "partial.json",
+      "SiteType": [
+        "py",
+        "js",
+        "cms",
+        "t4"
+      ],
+      "SiteClass": [],
+      "DemoFile": "",
+      "TemplateFile": "",
+      "probe_level": 700,
+      "allow_partial": true,
+      "parses_num": 50,
+      "lives_num": 0,
+      "Rename": false
     }
   ]
 }

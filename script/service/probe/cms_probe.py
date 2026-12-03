@@ -42,6 +42,8 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import quote
 
+import requests
+
 from script.service.probe.base_probe import BaseProbe
 from script.service.probe import score
 from script.utils.play_url_helper import extract_line_episodes
@@ -198,8 +200,7 @@ class CmsProbe(BaseProbe):
         for p in ("wd", "search"):
             url = f"{api_url}{'&' if '?' in api_url else '?'}{p}={quote(word)}"
             try:
-                resp = session.get(url, timeout=(self.connect_timeout, self.timeout),
-                                   allow_redirects=True, verify=False)
+                resp = self._get_with_retry(session, url, retries=1)
                 if resp.status_code != 200:
                     continue
                 flag, parsed = self._parse_response(resp.text)
@@ -230,6 +231,28 @@ class CmsProbe(BaseProbe):
         )
 
     # ---------------- list 请求（带本轮缓存） ----------------
+    _TRANSIENT_STATUS = frozenset({408, 425, 429, 500, 502, 503, 504})
+
+    def _get_with_retry(self, session, url: str, retries: int = 1):
+        """只为连接超时/连接错误/瞬时 5xx 重试一次；404、解析失败不重试。"""
+        last_exc = None
+        for attempt in range(retries + 1):
+            try:
+                resp = session.get(url, timeout=(self.connect_timeout, self.timeout),
+                                   allow_redirects=True, verify=False)
+                if resp.status_code in self._TRANSIENT_STATUS and attempt < retries:
+                    time.sleep(0.4 + 0.2 * attempt)
+                    continue
+                return resp
+            except (requests.Timeout, requests.ConnectionError) as exc:
+                last_exc = exc
+                if attempt >= retries:
+                    raise
+                time.sleep(0.4 + 0.2 * attempt)
+        if last_exc is not None:
+            raise last_exc
+        raise requests.RequestException(f"CMS request failed: {url}")
+
     def _fetch_list(self, session, api_url: str) -> Tuple[str, float]:
         # 标准 MacCMS：裸 api 或已带 ac=list 都能回数据；没带 ac 参数时补 ?ac=list
         url = api_url
@@ -240,7 +263,7 @@ class CmsProbe(BaseProbe):
         if hit is not None:
             return hit
         t0 = time.perf_counter()
-        resp = session.get(url, timeout=(self.connect_timeout, self.timeout), verify=False)
+        resp = self._get_with_retry(session, url, retries=1)
         resp.raise_for_status()
         text = resp.text
         lat = resp.elapsed.total_seconds() if resp.elapsed else round(time.perf_counter() - t0, 3)
@@ -332,8 +355,7 @@ class CmsProbe(BaseProbe):
                     sep = "&" if "?" in api_url else "?"
                     fallback_url = f"{api_url}{sep}ac=detail&t={tid}&pg=1"
                     try:
-                        fb_resp = session.get(fallback_url, timeout=(self.connect_timeout, self.timeout),
-                                              verify=False, allow_redirects=True)
+                        fb_resp = self._get_with_retry(session, fallback_url, retries=1)
                         if fb_resp.status_code == 200:
                             fb_flag, fb_data = self._parse_response(fb_resp.text)
                             fb_vods = self._vod_items(fb_data, fb_flag) if fb_flag != -1 else []
@@ -364,13 +386,11 @@ class CmsProbe(BaseProbe):
             # ---- detail 接口，兼容 ids / id 两个参数 ----
             sep = "&" if "?" in api_url else "?"
             detail_url_1 = f"{api_url}{sep}ac=detail&ids={vod_id}"
-            resp_detail = session.get(detail_url_1, timeout=(self.connect_timeout, self.timeout),
-                                      allow_redirects=True, verify=False)
+            resp_detail = self._get_with_retry(session, detail_url_1, retries=1)
             detail_text = resp_detail.text
             if resp_detail.status_code != 200 or len(detail_text) < 30:
                 detail_url_2 = f"{api_url}{sep}ac=detail&id={vod_id}"
-                resp_detail = session.get(detail_url_2, timeout=(self.connect_timeout, self.timeout),
-                                          allow_redirects=True, verify=False)
+                resp_detail = self._get_with_retry(session, detail_url_2, retries=1)
                 detail_text = resp_detail.text
             if resp_detail.status_code not in (200, 201):
                 self._mark(item, {"category": "ok", "detail": "fail"}, "detail 请求失败")

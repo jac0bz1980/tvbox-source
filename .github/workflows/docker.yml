@@ -11,6 +11,9 @@ on:
     branches:
       - main
       - master
+  schedule:
+    # 每月 1 日 11:00 Asia/Shanghai（03:00 UTC）重建基础镜像，跟进基础镜像安全更新
+    - cron: "0 3 1 * *"
   workflow_dispatch:
 
 permissions:
@@ -94,7 +97,7 @@ jobs:
   deploy:
     name: Deploy over SSH
     needs: build
-    if: github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    if: github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
