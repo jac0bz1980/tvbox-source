@@ -1,7 +1,6 @@
 {
   "_comment": "parse_probe 官方平台测活样本。每个平台建议 1-2 条公开、非会员、非地区限制的播放页；失效时换新链接，不要把解析器误判为死链。",
   "qq": [
-    "https://v.qq.com/x/page/d4101mqtx51.html",
     "https://v.qq.com/x/cover/mzc002006266llu/k4102kvn1m7.html"
   ],
   "qiyi": [
@@ -17,23 +16,22 @@
     "https://w.mgtv.com/b/492693/18377343.html"
   ],
   "bilibili": [
-    "https://www.bilibili.com/bangumi/play/ss317366?theme=movie",
     "https://www.bilibili.com/bangumi/play/ep5580221?from_spmid=666.25.episode.0"
   ],
-  "_updated_at": "2026-12-03T18:54:55+08:00",
+  "_updated_at": "2026-12-07T07:44:04+08:00",
   "_source": "cache+official_samples",
   "_validated": {
     "qq": {
       "checked": 2,
-      "valid": 2
+      "valid": 1
     },
     "qiyi": {
       "checked": 2,
-      "valid": 2
+      "valid": 0
     },
     "youku": {
       "checked": 2,
-      "valid": 2
+      "valid": 0
     },
     "mgtv": {
       "checked": 2,
@@ -41,7 +39,7 @@
     },
     "bilibili": {
       "checked": 2,
-      "valid": 2
+      "valid": 1
     }
   }
 }
