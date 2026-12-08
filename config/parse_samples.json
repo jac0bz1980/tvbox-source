@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 {
   "_comment": "parse_probe 官方平台测活样本。每个平台建议 1-2 条公开、非会员、非地区限制的播放页；失效时换新链接，不要把解析器误判为死链。",
   "qq": [
@@ -50,3 +51,50 @@
     }
   }
 }
+=======
+{
+  "_comment": "parse_probe 官方平台测活样本。每个平台建议 1-2 条公开、非会员、非地区限制的播放页；失效时换新链接，不要把解析器误判为死链。",
+  "qq": [
+    "https://v.qq.com/x/cover/mzc002006266llu/k4102kvn1m7.html"
+  ],
+  "qiyi": [
+    "https://www.iqiyi.com/v_1fl5vbynu54.html",
+    "https://www.iqiyi.com/v_1mzk5rt0raw.html"
+  ],
+  "youku": [
+    "https://v.youku.com/v_show/id_XNjU4MjI5MDIxMg==.html",
+    "https://v.youku.com/v_show/id_XNTIwNTM3MjUzNg==.html"
+  ],
+  "mgtv": [
+    "https://www.mgtv.com/b/492693/18377343.html",
+    "https://w.mgtv.com/b/492693/18377343.html"
+  ],
+  "bilibili": [
+    "https://www.bilibili.com/bangumi/play/ep5580221?from_spmid=666.25.episode.0"
+  ],
+  "_updated_at": "2026-12-07T07:44:04+08:00",
+  "_source": "cache+official_samples",
+  "_validated": {
+    "qq": {
+      "checked": 2,
+      "valid": 1
+    },
+    "qiyi": {
+      "checked": 2,
+      "valid": 0
+    },
+    "youku": {
+      "checked": 2,
+      "valid": 0
+    },
+    "mgtv": {
+      "checked": 2,
+      "valid": 2
+    },
+    "bilibili": {
+      "checked": 2,
+      "valid": 1
+    }
+  }
+}
+>>>>>>> 25bf04a0ff6bccd145464f66a840d0f62e48b438
