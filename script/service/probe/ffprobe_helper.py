@@ -282,6 +282,137 @@ class SpeedResult:
     meta: Dict[str, Any] = field(default_factory=dict)
 
 
+def media_measure(video_url: str, timeout: float = 18.0,
+                  window_seconds: float = 8.0,
+                  min_samples: int = 6,
+                  headers: Optional[Dict[str, str]] = None) -> SpeedResult:
+    """单进程一次读窗口：同一趟同时拿元数据（分辨率/码率）与吞吐样本。
+
+    旧实现是 media_open（进程 A）+ measure_window（进程 B），同一个 URL 要
+    建两次连接、拉两遍播放列表、起两个 ffprobe 进程。ffprobe 一次
+    `-show_entries stream=...:format=...:packet=...` 就能把三段一起吐出来，
+    所以这里合并，省掉 open 阶段与重复握手。
+    """
+    res = SpeedResult()
+    if not isinstance(video_url, str) or not video_url.lower().startswith(("http://", "https://")):
+        res.reason = "非 http(s) 地址"
+        return res
+    if not ffprobe_available():
+        res.reason = "ffprobe 不存在（PATH 里找不到，可用 FFPROBE_BIN 指定）"
+        return res
+
+    window = max(3, int(round(window_seconds)))
+    args = [
+        "-v", "error", "-hide_banner",
+        "-probesize", PROBE_SIZE, "-analyzeduration", ANALYZE_DURATION,
+        "-read_intervals", f"%+{window}",
+    ] + _http_args(video_url, headers) + [
+        "-select_streams", "v:0",
+        "-show_entries",
+        "stream=codec_type,codec_name,width,height:format=format_name,duration,bit_rate:"
+        "packet=size,pts_time",
+        "-of", "json",
+        "-i", video_url,
+    ]
+    rc, out, err, elapsed = _run_ffprobe(args, timeout)
+    res.elapsed = round(elapsed, 3)
+    doc = _json_loads(out)
+
+    fmt = doc.get("format") or {}
+    streams = [s for s in (doc.get("streams") or []) if isinstance(s, dict)]
+    # -select_streams v:0 已经筛过视频流；这里再兜一层，防止某些版本不回 codec_type
+    stream = next((s for s in streams if s.get("codec_type") == "video"), {}) \
+        or (streams[0] if streams else {}) or {}
+    meta: Dict[str, Any] = {
+        "ok": bool(stream), "ttfb_ms": int(elapsed * 1000), "protocol": str(fmt.get("format_name") or ""),
+        "bitrate": 0, "width": 0, "height": 0,
+        "codec": str(stream.get("codec_name") or ""), "live": True, "err": "",
+    }
+    try:
+        meta["bitrate"] = int(fmt.get("bit_rate") or 0)
+    except (TypeError, ValueError):
+        pass
+    try:
+        meta["width"] = int(stream.get("width") or 0)
+        meta["height"] = int(stream.get("height") or 0)
+    except (TypeError, ValueError):
+        pass
+    try:
+        duration = float(fmt.get("duration") or 0)
+    except (TypeError, ValueError):
+        duration = 0.0
+    meta["duration"] = duration
+    meta["live"] = duration <= 1.0
+    res.meta = meta
+
+    packets = doc.get("packets") or []
+    if not packets:
+        # 已经读到视频流元数据、只是采样失败：常见于服务端不支持 Range（返回 200 全量）
+        # 或首片过短，ffprobe 报 "partial file"。这类站点是可播的，不能判死。
+        # 退化为"元数据口径"：kbps 用 format 声明码率，标记 degraded 供上层弱化权重。
+        if stream and meta["bitrate"] > 0:
+            res.ok = True
+            res.kbps = round(meta["bitrate"] / 1000.0, 1)
+            res.bytes_total = 0
+            meta["degraded"] = True
+            res.meta = meta
+            res.reason = "meta_only(未读到 packet，按声明码率估算，服务端可能不支持 Range)"
+            res.ratio = 1.0
+            return res
+        res.reason = (err or "未读到任何 packet").strip().splitlines()[-1][:180] \
+            if err else "未读到任何 packet"
+        return res
+
+    buckets: Dict[int, int] = {}
+    total = 0
+    pts_min: Optional[float] = None
+    pts_max: Optional[float] = None
+    for p in packets:
+        if not isinstance(p, dict):
+            continue
+        try:
+            size = int(p.get("size") or 0)
+        except (TypeError, ValueError):
+            continue
+        if size <= 0:
+            continue
+        total += size
+        try:
+            pts = float(p.get("pts_time"))
+        except (TypeError, ValueError):
+            pts = None
+        if pts is not None:
+            pts_min = pts if pts_min is None else min(pts_min, pts)
+            pts_max = pts if pts_max is None else max(pts_max, pts)
+            buckets[int(pts)] = buckets.get(int(pts), 0) + size
+
+    res.bytes_total = total
+    pts_span = (pts_max - pts_min) if (pts_min is not None and pts_max is not None) else 0.0
+    if pts_span > 0:
+        res.stall_ratio = round(max(0.0, min(1.0, 1.0 - pts_span / max(elapsed, 0.001))), 3)
+    if buckets:
+        seq = [buckets[k] for k in sorted(buckets)]
+        if len(seq) > 2:
+            seq = seq[1:-1]
+        res.samples = [round(x / 1024.0, 1) for x in seq]
+    else:
+        span = max(elapsed - 1.0, 0.5)
+        res.samples = [round(total / 1024.0 / span, 1)]
+
+    wall = max(elapsed - 0.3, 0.2)
+    res.kbps = round(total / 1024.0 / wall, 1)
+    res.ok = res.kbps > 0 and bool(stream)
+    if not stream:
+        res.reason = (err or "未读到视频流").strip().splitlines()[-1][:180]
+    if res.ok and len(res.samples) < max(1, min_samples):
+        res.reason = f"样本偏少({len(res.samples)})，吞吐按墙钟均值口径"
+    if pts_span > 0:
+        res.ratio = round((res.kbps * 1024.0) / (total / pts_span), 2)
+    elif meta["bitrate"]:
+        res.ratio = round((res.kbps * 1024.0) / float(meta["bitrate"]), 2)
+    return res
+
+
 def _percentile(values: List[float], q: float) -> float:
     if not values:
         return 0.0
@@ -400,27 +531,45 @@ def ffprobe_measure_speed(video_url: str, timeout_total: float = 20.0,
                           warmup_seconds: float = 1.0,
                           ffprobe_cmd: str = "",
                           headers: Optional[Dict[str, str]] = None) -> SpeedResult:
-    """对外唯一入口：一次 media_open（可播性/ttfb）+ 一次 measure_window（吞吐）。"""
+    """对外唯一入口：优先单进程一次读窗口，读不到 packet 再退回两段式。
+
+    预算分配（不引入新状态，只把"预算不够"造成的误判降下来）：
+    - 单进程：0.6 × timeout_total（下限 6s）
+    - 退回两段式时 open 预算 = min(12, max(6, timeout_total*0.55))，旧实现写死 6s，
+      跨境 CDN 上光起播就要 5~8s，会直接把能播的源判成 open_fail。
+    """
     if ffprobe_cmd:
         global _DEFAULT_CMD
         _DEFAULT_CMD = ffprobe_cmd
         globals()["_AVAILABLE"] = None
 
-    open_timeout = min(6.0, max(3.0, timeout_total / 3.0))
-    # 阶段 1 只确认"能不能开 + 拿分辨率/码率"，读 1.5s 足够；读 3s 纯粹浪费一个进程的墙钟
+    merged_budget = max(6.0, timeout_total * 0.6)
+    merged = media_measure(video_url, timeout=merged_budget,
+                           window_seconds=window_seconds,
+                           min_samples=min_samples, headers=headers)
+    if merged.ok:
+        return merged
+    if merged.reason.startswith(("非 http", "ffprobe 不存在")):
+        return merged
+
+    # 退回两段式：只有"读了但没读到 packet / 没有视频流"时才值得再试一次，
+    # 明确的地址/格式错误不再浪费第二个进程。
+    open_timeout = min(12.0, max(6.0, timeout_total * 0.55))
     meta = media_open(video_url, timeout=open_timeout, headers=headers, probe_seconds=1.5)
     if not meta.get("ok") and meta.get("err"):
-        # 打不开 → 不是慢，是不可播
+        # 打不开 → 不是慢，是不可播（保持既有 speed_status 语义：failed）
         r = SpeedResult(ok=False, reason=f"open_fail: {meta['err']}", meta=meta)
         r.ttfb_ms = int(meta.get("ttfb_ms") or 0)
         return r
 
-    remain = max(4.0, timeout_total - open_timeout)
+    remain = max(5.0, timeout_total - open_timeout)
     r = measure_window(video_url, timeout=remain, window_seconds=window_seconds,
                        warmup_seconds=warmup_seconds, min_samples=min_samples,
                        headers=headers, meta_bitrate=float(meta.get("bitrate") or 0))
     r.ttfb_ms = int(meta.get("ttfb_ms") or 0)
     r.meta = meta
+    if not r.ok and not r.reason:
+        r.reason = merged.reason
     return r
 
 

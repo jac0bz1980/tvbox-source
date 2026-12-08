@@ -1,6 +1,6 @@
 # limit（性能受限）/ 3 核 / 6GB / PVE 虚拟机上的低负载、准确率优先配置。
 #
-# 目标：给宿主机、PVE 和其他应用留出内存，避免探针、ffprobe、Node、Chromium
+# 目标：给宿主机、PVE 和其他应用留出内存，避免探针、ffprobe、Node、Chrome
 # 同时打满 CPU 或触发 OOM；牺牲并发换更少的超时误判。
 #
 # 使用：
@@ -16,8 +16,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        # 准确率优先：性能受限环境也保留 Chromium，否则 browser_sniff 形同虚设，
-        # 依赖 JS/播放页嗅探的站点会直接少一批。
+        # 准确率优先：性能受限环境也保留浏览器嗅探（amd64 装 Chrome）。
         INSTALL_PLAYWRIGHT: "1"
     image: tvbox-source:limit
     container_name: tvbox-source
@@ -26,11 +25,11 @@ services:
     # 4 核里只给容器 3 核，留 1 核给 PVE/宿主机和 ffprobe 收尾。
     cpus: "3.0"
     # 6GB 虚拟机还给 PVE/宿主机和其他应用留 2GB；容器封顶 4GB，
-    # 避免 6GB mem_limit 把整机吃到 OOM 后误杀 Python/Node/Chromium。
+    # 避免 6GB mem_limit 把整机吃到 OOM 后误杀 Python/Node/Chrome。
     mem_limit: 4g
     memswap_limit: 4g
     pids_limit: 1024
-    # Chromium 默认只有 64MB /dev/shm，容易崩；给 1GB 提升浏览器嗅探稳定性
+    # Chrome 默认只有 64MB /dev/shm，容易崩；给 1GB 提升浏览器嗅探稳定性
     shm_size: 1gb
     init: true
 
@@ -39,6 +38,8 @@ services:
       PYTHONUNBUFFERED: "1"
       # 使用低配准确率配置，不覆盖本机 config.ini
       TVBOX_CONFIG_INI: /app/config/config.limit.ini
+      # 默认 Chrome；如果镜像跑在 arm64（装的是 Chromium），改成 chromium
+      TVBOX_BROWSER_CHANNEL: ${TVBOX_BROWSER_CHANNEL:-chrome}
       # Python / 数值库单线程，避免每个 worker 内部再开线程抢 CPU。
       MALLOC_ARENA_MAX: "2"
       OMP_NUM_THREADS: "1"

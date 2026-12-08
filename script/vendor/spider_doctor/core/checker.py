@@ -136,6 +136,9 @@ class SiteReport:
     sniff_required: bool = False                     # parse/jx=1，需要页面嗅探
     media_direct: bool = True                        # play 是否给出可直测地址（token/解析型=False）
     play_headers: dict = field(default_factory=dict)  # playerContent 返回的 header/headers
+    # home 未出 class 时的驱动侧诊断（drpy 的 pdfa 解析命中数、规则报错等），
+    # 用来区分“站点已死 / 规则 class_parse 失效 / 驱动依赖缺失”。
+    home_diag: str = ""
 
     @property
     def alive(self) -> bool:
@@ -268,7 +271,10 @@ def check_home(home_raw, video_raw, home_err, video_err, home_ms, video_ms) -> S
     # 不能仅因 class 空就判死，分类层会自然变成 skipped。
     if items:
         bad = [v for v in items if not _s(v.get("vod_id")) or not _s(v.get("vod_name"))]
-        if bad:
+        # 首页列表只是“推荐位”，不是 FongMi 的必选能力：只要 class 正常，
+        # 个别推荐项缺标准字段不应把整站 home 判死（否则会连带跳过 category）。
+        # 只有在“没有分类、只能靠首页列表”时，列表结构不符才算 home 不可用。
+        if bad and not classes:
             problems.append(f"{len(bad)} 个 list 项缺 vod_id/vod_name")
 
     sample = None
@@ -298,14 +304,34 @@ def check_category(raw, err, ms) -> StepResult:
     doc = parse_result(raw)
     items = get_list(doc)
     if not items:
-        return StepResult("category", False, ms, detail="list 为空")
+        raw_txt = str(raw or "").strip()
+        if not raw_txt:
+            return StepResult("category", False, ms, detail="无返回内容")
+        # 合法 {"list": []} 只能证明“这个分类当前没内容”，不能证明源坏了：
+        # 赛事/直播类源经常整段时间无数据；drpy 还会返回 vod_id=no_data 的占位项。
+        placeholder = "no_data" in raw_txt
+        return StepResult(
+            "category", False, ms, detail="list 为空",
+            skipped="分类返回占位空列表" if placeholder else "分类返回空列表",
+            sample={"category_outcome": "placeholder" if placeholder else "empty"},
+        )
     bad = [v for v in items if not _s(v.get("vod_id"))]
+    if bad and len(bad) == len(items):
+        # 全部缺 vod_id 说明返回结构不符合 FongMi categoryContent 契约，
+        # 不是“分类没内容”，但仍不能据此判源死，记 nt 并保留文本。
+        return StepResult(
+            "category", False, ms,
+            detail=f"list={len(items)} 但缺 vod_id",
+            skipped="分类条目缺少 vod_id",
+            sample={"category_outcome": "schema_mismatch"},
+        )
     pagecount = doc.get("pagecount")
     return StepResult(
-        "category", not bad, ms,
-        detail=f"list={len(items)} pagecount={pagecount}",
-        error=f"{len(bad)} 项缺 vod_id" if bad else None,
-        sample={"vod_name": _s(items[0].get("vod_name"))[:30]},
+        "category", bool(items) and len(bad) < len(items), ms,
+        detail=f"list={len(items)} pagecount={pagecount}"
+               + (f" bad={len(bad)}" if bad else ""),
+        sample={"vod_name": _s(items[0].get("vod_name"))[:30],
+                "category_outcome": "ok" if not bad else "partial_bad"},
     )
 
 
@@ -607,9 +633,19 @@ def check_search(raw, err, ms) -> StepResult:
                           skipped="搜索返回空列表",
                           sample={"search_outcome": "empty"})
     bad = [v for v in items if not _s(v.get("vod_id")) or not _s(v.get("vod_name"))]
+    if bad and len(bad) == len(items):
+        # 直播/特殊源常返回 title/url 而没有 vod_id/vod_name；这不是搜索接口坏，
+        # 只是结构不满足通用契约，记 nt，避免整站被判 search fail。
+        return StepResult(
+            "search", False, ms,
+            detail=f"结果={len(items)} 但缺标准字段",
+            skipped="搜索结果缺少 vod_id/vod_name",
+            sample={"search_outcome": "schema_mismatch",
+                    "sample_keys": sorted(list(items[0].keys()))[:8] if items else []},
+        )
     return StepResult(
-        "search", not bad, ms, detail=f"结果={len(items)}",
-        error=f"{len(bad)} 项缺 vod_id/vod_name" if bad else None,
+        "search", bool(items) and len(bad) < len(items), ms,
+        detail=f"结果={len(items)}" + (f" bad={len(bad)}" if bad else ""),
         sample={"vod_name": _s(items[0].get("vod_name"))[:30],
-                "search_outcome": "ok" if not bad else "bad_items"},
+                "search_outcome": "ok" if not bad else "partial_bad"},
     )

@@ -32,10 +32,10 @@ from script.utils.url_safety import is_safe_http_url, normalize_url
 
 
 class UrlProbe(BaseProbe):
-    def __init__(self, timeout: int = 3, workers: int = 16):
+    def __init__(self, timeout: int = 4, workers: int = 16, cache_path: str = ""):
         self.timeout = timeout
         self.workers = max(1, int(workers))
-        self.prober = UrlProber(timeout=timeout, workers=self.workers)
+        self.prober = UrlProber(timeout=timeout, workers=self.workers, cache_path=cache_path)
 
     # ---------------- 基础工具 ----------------
     @staticmethod

@@ -16,6 +16,13 @@ script/service/probe/score.py
     百位 = 能不能用（7 最强），十位 = 好不好逛
     730=全通；700=首页分类都挂但详情+播放+搜索可用；630=缺搜索；0=死站
 
+三值语义（v4）：
+    ok / fail / nt。nt 表示"确实没测到"（searchable=0、配置关闭、前置未通过），
+    不再等价于 fail：detail+play 已实测通过、search 为 nt 时，level 按 700 记，
+    probe_tier 标记 partial（partial_reason=search_not_tested）。
+    只有 search 明确 fail 才继续压到 630（partial_reason=search_failed），
+    这样"没测到"与"测了不行"在数据上是两件事，不再靠 allow_partial 兜。
+
 阈值（config/export.json 的 probe_level）：
     0   → 全收（full.json）
     700 → 严格可用（tvbox / clean / py）
@@ -121,13 +128,27 @@ def normalize_steps(steps: Any) -> Dict[str, str]:
 
 
 def compute(steps: Any) -> Dict[str, Any]:
-    """由五步状态算出 level / 位图 / 等级 / 可用性。"""
+    """由五步状态算出 level / 位图 / 等级 / 可用性。
+
+    三值口径（重要）：`nt`（确实没测到，如 searchable=0 / 配置关闭 / 前置未通过）
+    不再等价于 `fail`。可用层里 detail/play 已实测通过的站点，search 为 nt 时按
+    "已验证可用、搜索未证实"处理（level 记 700，probe_tier 记 partial）：
+    这类站点在客户端是能用的，此前被压到 630 后必须靠 allow_partial 才导出。
+    """
     st = normalize_steps(steps)
     b = {name: st.get(name) == STATE_OK for name in STEP_NAMES}
 
     u = (int(b["detail"]) << 2) | (int(b["play"]) << 1) | int(b["search"])
+    # u_eff：nt 不降级（detail/play 已测时不再把搜索缺失算成缺陷）
+    u_eff = u
+    if b["detail"] and b["play"] and st.get("search") != STATE_FAIL:
+        u_eff = (1 << 2) | (1 << 1) | 1
     bw = (int(b["home"]) << 1) | int(b["category"])
-    level = u * 100 + bw * 10
+    level = u_eff * 100 + bw * 10
+    if u_eff > u:
+        # 搜索未实测（nt）而 detail/play 已通过：只补到 700 这一档，不再叠加 home/category
+        # 的 10/20/30 分，避免"搜索没测"的站点分数反而高过完全 verified 的站点（730）。
+        level = 700
 
     # 等级只是展示字段，判据一律用 level（避免"等级"与"分数"两套口径再次分叉）
     if u == 7:
@@ -179,6 +200,7 @@ def compute(steps: Any) -> Dict[str, Any]:
     return {
         "level": level,
         "u": u,
+        "u_eff": u_eff,
         "b": bw,
         "grade": grade,
         "usable": usable,

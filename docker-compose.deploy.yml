@@ -21,6 +21,8 @@ services:
     environment:
       TZ: ${TZ:-Asia/Shanghai}
       PYTHONUNBUFFERED: "1"
+      # 多架构镜像：amd64 用 Chrome；arm64 没有官方 Chrome 包，auto 会回退 Chromium。
+      TVBOX_BROWSER_CHANNEL: ${TVBOX_BROWSER_CHANNEL:-auto}
       # FFPROBE_BIN: /usr/bin/ffprobe
       # SD_NODE_RUNNER: /app/script/vendor/node_runner/runner.mjs
 
@@ -33,7 +35,7 @@ services:
     ports:
       - "${TVBOX_PORT:-8000}:8000"
 
-    # Chromium 默认 64MB /dev/shm 容易崩，浏览器嗅探开启时给 1GB
+    # Chrome/Chromium 默认 64MB /dev/shm 容易崩，浏览器嗅探开启时给 1GB
     shm_size: 1gb
 
     stop_grace_period: 30s

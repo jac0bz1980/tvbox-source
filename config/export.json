@@ -13,6 +13,7 @@
       "DemoFile": "",
       "TemplateFile": "",
       "probe_level": 0,
+      "CatVodJsSpider": false,
       "sites_csp_num": 9999,
       "sites_cms_num": 9999,
       "parses_num": 9999,
@@ -34,6 +35,7 @@
       "DemoFile": "",
       "TemplateFile": "",
       "probe_level": 700,
+      "CatVodJsSpider": true,
       "parses_num": 50,
       "lives_num": 0,
       "Rename": true
@@ -50,6 +52,7 @@
       "DemoFile": "",
       "TemplateFile": "",
       "probe_level": 700,
+      "CatVodJsSpider": true,
       "parses_num": 50,
       "lives_num": 0,
       "Rename": true
@@ -66,6 +69,7 @@
       "DemoFile": "",
       "TemplateFile": "",
       "probe_level": 700,
+      "CatVodJsSpider": true,
       "only_4k": true,
       "parses_num": 50,
       "lives_num": 0,
@@ -80,6 +84,7 @@
       "DemoFile": "",
       "TemplateFile": "",
       "probe_level": 700,
+      "CatVodJsSpider": false,
       "parses_num": 50,
       "lives_num": 0,
       "Rename": false
@@ -106,13 +111,13 @@
       "DemoFile": "",
       "TemplateFile": "",
       "probe_level": 700,
-      "speed_min_kbps": 150,
       "parses_num": 50,
       "lives_num": 0,
-      "Rename": true
+      "Rename": true,
+      "speed_min_kbps": 150
     },
     {
-      "FileName": "demo.json",
+      "FileName": "tiny.json",
       "SiteType": [
         "py",
         "js",
@@ -123,26 +128,10 @@
       "DemoFile": "demo.txt",
       "TemplateFile": "",
       "probe_level": 700,
+      "CatVodJsSpider": true,
       "parses_num": 50,
       "lives_num": 0,
       "Rename": true
-    },
-    {
-      "FileName": "partial.json",
-      "SiteType": [
-        "py",
-        "js",
-        "cms",
-        "t4"
-      ],
-      "SiteClass": [],
-      "DemoFile": "",
-      "TemplateFile": "",
-      "probe_level": 700,
-      "allow_partial": true,
-      "parses_num": 50,
-      "lives_num": 0,
-      "Rename": false
     }
   ]
 }

@@ -36,7 +36,9 @@ from script.model.site_model import CspSite, CmsSite
 from script.utils.log_helper import log_info, log_warn
 
 CACHE_VERSION = 2
-CACHE_PROBE_VERSION = "jsonl-v2"
+# v3：js runner 修复了 drpy2 模板预取与 detail 参数解包，旧缓存里的
+# home/detail=nt 已经不能代表新探测结果；同站点热缓存按版本失效，强制复测。
+CACHE_PROBE_VERSION = "jsonl-v5"   # v5：nt 中性化计分（level 语义变更，旧条目需重算）
 # 4K 判定算法版本：不 bump 核心 probe_version，只让旧 4K 结果失效并强制刷新 4K 层。
 K4_PROBE_VERSION = "title-lastgood-v2"
 
@@ -464,6 +466,10 @@ class ProbeCache:
 
     @staticmethod
     def _entry_is_reusable(entry: Dict[str, Any]) -> bool:
+        # 探测算法版本变化（例如 js runner 修复）时，旧缓存不能再作为“缺失站点兜底”复用，
+        # 否则列表里没出现的旧 drpy2 站点仍会带着错误的 detail=nt 复活。
+        if str(entry.get("probe_version") or "") != CACHE_PROBE_VERSION:
+            return False
         site = entry.get("site") or {}
         add = site.get("additional") if isinstance(site, dict) else {}
         if not isinstance(add, dict):

@@ -1,6 +1,6 @@
 name: Run TVBox source (schedule)
 
-on:
+on:  
   #schedule:
     # GitHub cron 使用 UTC；03:00 / 15:00 Asia/Shanghai = 19:00 / 07:00 UTC
     #- cron: "0 19,7 * * *"
@@ -55,7 +55,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r script/requirements.txt
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chrome
 
       # 恢复上一轮的探测缓存和爬虫缓存；key 每轮唯一，靠 restore-keys 找最近一份
       - name: Restore runtime cache

@@ -6,6 +6,7 @@ from requests import Session
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 from urllib3.exceptions import InsecureRequestWarning
+import threading
 import urllib3
 import warnings
 
@@ -46,3 +47,29 @@ def create_http_session(retries: int = 2, pool_size: int = 10) -> Session:
     session.mount("https://", adapter)
     session.headers.update(HEADERS.copy())
     return session
+
+
+# 线程本地 session 注册表：探针里大量"同一站点多个请求"的裸 requests.get
+# 每次都会新建连接池 + 重新 TLS 握手。改成线程本地复用后 keep-alive 才真正生效，
+# 同时固定 UA / 超时口径。
+_THREAD_SESSIONS = threading.local()
+
+
+def get_thread_session(pool_size: int = 10) -> Session:
+    """返回当前线程复用的探测 session（不重试，连接池可复用）。"""
+    sess = getattr(_THREAD_SESSIONS, "session", None)
+    if sess is None:
+        sess = create_http_session(retries=0, pool_size=max(10, pool_size))
+        _THREAD_SESSIONS.session = sess
+    return sess
+
+
+def close_thread_session() -> None:
+    """线程退出前关闭本线程 session（可选，进程退出时 OS 会回收）。"""
+    sess = getattr(_THREAD_SESSIONS, "session", None)
+    if sess is not None:
+        try:
+            sess.close()
+        except Exception:  # noqa: BLE001
+            pass
+        _THREAD_SESSIONS.session = None

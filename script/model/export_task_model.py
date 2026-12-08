@@ -28,3 +28,10 @@ class ExportTaskItem:
     # 是否按 alias.txt 重命名站点 name（本任务独立开关，默认 false 不改名）
     # false/未写 = 本文件完全不改名（既不按别名替换，也不追加 [jar]/[py]... 后缀）
     Rename: bool = False
+    # CatVod JS Spider 开关（js 源类型过滤）：
+    #   true（默认）= 只导出 catvod ABI spider 类型的 js 源（class extends Spider /
+    #                 globalThis.spider / 函数对象 export default {init,home,...}）；
+    #                 drpy 模板源（经典版与 ESM 版都算）剔除
+    #   false       = 导出全部类型的 js 爬虫源（含 drpy、含 ESM）
+    # 非 js 源（py/jar/cms/t4/live/parse）不受本开关影响；判定不出的 js 源按未知放行。
+    CatVodJsSpider: Optional[bool] = True

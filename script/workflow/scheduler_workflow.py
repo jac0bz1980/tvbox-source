@@ -9,6 +9,15 @@ from script.workflow.main_workflow import run_once, WorkflowRunResult
 from script.config.settings import AppSettings
 from script.utils.log_helper import log_info, log_error
 from script.service.probe.ffprobe_helper import install_sigint_handler
+from script.service.probe import sample_health
+
+
+def _refresh_samples_job(app_settings: AppSettings) -> None:
+    """每周固定刷新官方平台样本（官方播放页 1~2 周就失效）。"""
+    try:
+        sample_health.refresh_all(app_settings, budget_seconds=600.0)
+    except Exception as e:
+        log_error(f"定时刷新解析样本异常 {str(e)}", exc_info=True)
 
 
 def run_scheduler(app_settings: AppSettings):
@@ -40,6 +49,14 @@ def run_scheduler(app_settings: AppSettings):
             scheduler.add_job(run_once, "cron", hour=int(hh), minute=int(mm), args=[app_settings])
     else:
         log_info(f"未知调度模式 {update_mode}，不注册定时任务")
+
+    # 样本刷新与工作流解耦：放在每周一 01:30，和 02:00 的 CI 刷新、03:00 的常规
+    # 跑批都错开，避免三个任务抢同一个浏览器。工作流开跑前还有一层"只在过期时刷"
+    # 的守卫，两者互补。
+    if getattr(app_settings, "parse_samples_autorefresh", True):
+        scheduler.add_job(_refresh_samples_job, "cron",
+                          day_of_week="mon", hour=1, minute=30, args=[app_settings])
+        log_info("已注册官方平台样本定时刷新：每周一 01:30")
 
     scheduler.start()
     log_info("✅定时调度器已启动，Ctrl-C退出")

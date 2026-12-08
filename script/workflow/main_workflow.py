@@ -6,7 +6,9 @@ main_workflow.py
 涉黄检测已下沉到 CmsProbe（复用 list 接口文本打标），本层不再注册 AVFilter
 """
 import functools
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Any
@@ -19,16 +21,18 @@ from script.service.filter import (FilterManager, BlacklistFilter, ParseBlacklis
 from script.service.probe import (ProbeManager, UrlProbe, CmsProbe, ParseProbe,
                                   LiveProbe, ScriptProbe, JarProbe, VideoProbe,
                                   FourKProbe, T4Probe, score)
-from script.service.probe.official_parser import OfficialParserResolver
+from script.service.probe.official_parser import (OfficialParserResolver,
+                                                  declared_platform_parsers)
 from script.service.probe import download_helper
 from script.service.probe.probe_cache import ProbeCache
-from script.service.export import ExportManager, TvBoxExporter, MoonTvExporter
+from script.service.export import ExportManager, TvBoxExporter, MoonTvExporter, AvExporter
 from script.model.site_model import CspSite, CmsSite
 from script.model.live_model import LiveItem
 from script.model.parse_model import ParseItem
 from script.model.extra_model import AdsItem, RulesItem, DohItem, FlagsItem
-from script.utils.log_helper import log_info, log_warn
+from script.utils.log_helper import log_info, log_warn, log_error
 from script.utils.browser_sniffer import get_browser_sniffer
+from script.service.probe import sample_health
 import os
 
 
@@ -71,38 +75,53 @@ def _resolve_cms_official_pages(sites: List[CmsSite], resolver,
     """
     if resolver is None or not getattr(resolver, "available", False):
         return
-    for site in sites or []:
-        extra = getattr(site, "additional", None) or {}
-        if not isinstance(extra, dict) or extra.get("play_mode") == "official_parser":
-            continue
-        page = ""
-        for key in ("play_page_url", "play_url", "sniff_url"):
-            value = extra.get(key)
-            if (isinstance(value, str) and value
-                    and score.classify_play_kind(value) == "html"
-                    and resolver.platform_for(value)):
-                page = value
-                break
-        if not page:
-            for line in (extra.get("play_lines") or [])[:4]:
-                value = line.get("url") if isinstance(line, dict) else ""
+    todo = [s for s in (sites or []) if isinstance(getattr(s, "additional", None), dict)]
+    done = 0
+    lock = threading.Lock()
+
+    def _one(site) -> None:
+        nonlocal done
+        try:
+            extra = getattr(site, "additional", None) or {}
+            if not isinstance(extra, dict) or extra.get("play_mode") == "official_parser":
+                return
+            page = ""
+            for key in ("play_page_url", "play_url", "sniff_url"):
+                value = extra.get(key)
                 if (isinstance(value, str) and value
                         and score.classify_play_kind(value) == "html"
                         and resolver.platform_for(value)):
                     page = value
                     break
-        if not page:
-            continue
-        got = resolver.resolve(page, timeout=min(8.0, float(timeout)))
-        if not got.get("ok") or not got.get("url"):
-            extra.setdefault("parser_status", got.get("reason", ""))
-            continue
-        extra["play_page_url"] = page
-        extra["play_url"] = got["url"]
-        extra["play_kind"] = score.classify_play_kind(got["url"])
-        extra["media_direct"] = score.kind_measurable(extra["play_kind"])
-        extra["play_mode"] = "official_parser"
-        extra["play_parser"] = got.get("parser", "")
+            if not page:
+                for line in (extra.get("play_lines") or [])[:4]:
+                    value = line.get("url") if isinstance(line, dict) else ""
+                    if (isinstance(value, str) and value
+                            and score.classify_play_kind(value) == "html"
+                            and resolver.platform_for(value)):
+                        page = value
+                        break
+            if not page:
+                return
+            got = resolver.resolve(page, timeout=min(8.0, float(timeout)))
+            if not got.get("ok") or not got.get("url"):
+                extra.setdefault("parser_status", got.get("reason", ""))
+                return
+            extra["play_page_url"] = page
+            extra["play_url"] = got["url"]
+            extra["play_kind"] = score.classify_play_kind(got["url"])
+            extra["media_direct"] = score.kind_measurable(extra["play_kind"])
+            extra["play_mode"] = "official_parser"
+            extra["play_parser"] = got.get("parser", "")
+        except Exception:  # noqa: BLE001
+            pass
+        finally:
+            with lock:
+                done += 1
+
+    # 逐站串行 resolve 是纯等待；每站只写自己的 additional，互不冲突，可并发
+    with ThreadPoolExecutor(max_workers=max(1, min(8, len(todo)))) as ex:
+        list(ex.map(_one, todo))
 
 
 def _uniq_sites(sites: List[Any]) -> List[Any]:
@@ -311,6 +330,13 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         timeout=app_settings.browser_sniff_timeout,
         channel=app_settings.browser_channel,
     )
+    # 官方平台样本是固定旧播放页，1~2 周就会失效；失效后 type0 解析器一律停在
+    # browser_no_media。开跑前先检查样本健康度，只在过期/校验失效时按预算刷新，
+    # 失败就沿用旧样本，不阻塞主流程。
+    try:
+        sample_health.maybe_refresh_samples(app_settings, browser, budget_seconds=240.0)
+    except Exception as exc:  # noqa: BLE001
+        log_warn(f"样本健康检查失败，继续使用现有样本：{type(exc).__name__}: {exc}")
     # 官方平台播放页解析器：按 parses.ext.flag 匹配平台，供脚本源/CMS 播放页复用。
     # 先用过滤后的完整 parses；ParseProbe 跑完后替换为有状态的有效解析器列表。
     parser_resolver = OfficialParserResolver(
@@ -320,7 +346,8 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         browser_timeout=app_settings.browser_sniff_timeout,
     )
     pm.register("csp", UrlProbe(timeout=app_settings.DOMAIN_PING_TIMEOUT,
-                               workers=app_settings.csp_thread_pool))
+                               workers=app_settings.csp_thread_pool,
+                               cache_path=str(output_dir / "cache" / "url_cache.jsonl")))
     pm.register("jar", JarProbe(
         timeout=app_settings.DOMAIN_PING_TIMEOUT,
         workers=app_settings.thread_pool,
@@ -348,6 +375,8 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         parser_resolver=parser_resolver,
         retry_on_timeout=app_settings.script_probe_retry_on_timeout,
         retry_timeout=app_settings.script_probe_retry_timeout,
+        batch_size=app_settings.script_probe_batch_size,
+        drpy2_fallback=app_settings.script_probe_drpy2_fallback,
     ))
     parse_probe = ParseProbe(
         timeout=app_settings.PARSE_TEST_TIMEOUT,
@@ -422,14 +451,21 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         line_exclude_keywords=app_settings.k4_line_exclude_keywords,
     ))
 
-    # 3.1 连通性粗筛：UrlProbe（api / jar / ext 可达性 + 延迟）
+    # 3.1/3.2/3.3 三段互不依赖：CMS 深测与 csp→jar 链路并行。
+    # csp 只需 filtered_csp，jar 只依赖 csp 结果，cms 完全不依赖两者；
+    # 原来 cms 排在 UrlProbe 之后（40s 白等），现在挂在后台线程里跑，
+    # 用 UrlProbe 的 90s 把 CMS 的 40s 完全遮住。
+    cms_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cms-probe")
+    cms_future = cms_worker.submit(pm.run_all, {"cms": filtered_cms})
     csp_ret: List[CspSite] = pm.run_all({"csp": filtered_csp})["csp"]
-
-    # 3.2 jar 结构校验：下载 + zip/dex/类名，通过后落盘 output/spider/jar
-    jar_ret: List[CspSite] = pm.run_all({"jar": csp_ret})["jar"]
-
-    # 3.3 CMS 深测先跑：解析器的官方样本仍优先，这里只收集“域名恰好是官方平台”的播放页作补充
-    cms_ret: List[CmsSite] = pm.run_all({"cms": filtered_cms})["cms"]
+    jar_ret: List[CspSite] = pm.run_all({"jar": csp_ret}, parallel=False)["jar"]
+    try:
+        cms_ret: List[CmsSite] = cms_future.result()["cms"]
+    except Exception as exc:  # noqa: BLE001
+        log_error(f"CMS 并行探测异常，保留原列表继续: {type(exc).__name__}: {str(exc)[:200]}")
+        cms_ret = filtered_cms
+    finally:
+        cms_worker.shutdown(wait=False)
     cms_samples: List[str] = []
     for site in cms_ret:
         extra = getattr(site, "additional", None) or {}
@@ -450,27 +486,52 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
     probed_parses: List[ParseItem] = pre_ret["parse"]
     probed_lives: List[LiveItem] = pre_ret["live"]
 
-    # 3.5 只把 alive 解析器交给 resolver；若本轮没有 alive，保留 unverified/blocked 作为兜底。
+    # 3.5 只把已验证出流的解析器交给 resolver（alive=2 条不同媒体，verified_single=1 条）；
+    # 若本轮没有一条验证出流，保留 unverified/gated/blocked 作为兜底。
     confirmed_parses = [
         p for p in probed_parses
         if str((getattr(p, "additional", {}) or {}).get("parse_status")
-               or getattr(p, "status", "") or "").lower() == "alive"
+               or getattr(p, "status", "") or "").lower() in ("alive", "verified_single")
     ]
-    parser_resolver.set_parsers(confirmed_parses or probed_parses)
+    # 官方平台（iqiyi/youku/mgtv/bili）的播放页必须靠 ext.flag 匹配解析器，而 confirmed
+    # 里往往只有零星平台。补一层"声明型"解析器：只用于把官方页解析成直链，
+    # 解析成功也只证明可解析，不升级可用性（见 ScriptProbe._mark 的 confirmed 判定）。
+    declared_parses = declared_platform_parsers(filtered_parses)
+    if declared_parses:
+        log_info(f"[Workflow] 解析器池：confirmed={len(confirmed_parses)} "
+                 f"声明型兜底={len(declared_parses)}（仅用于官方页解析）")
+    parser_resolver.set_parsers(confirmed_parses or probed_parses, declared=declared_parses)
 
     # 3.6 脚本真测活（py/js）与 T4 分类深测互不依赖：T4 只处理 type=4，
     # ScriptProbe 只处理 jar_ret 里的 py/js；并行执行可省掉一整段串行等待。
     probed_cms: List[CmsSite] = cms_ret
     # CMS 在 parse 前跑，只用于采集样本；这里再用确认后的 resolver 回填官方页真实地址。
-    _resolve_cms_official_pages(probed_cms, parser_resolver,
-                                timeout=app_settings.PARSE_TEST_TIMEOUT)
-
+    # 回填只写 additional（play_url/play_mode），和 ScriptProbe 写的 CSP 对象不相交，
+    # 因此与下一段 script_probe 并行，把这段最多 30s 的串行等待藏进脚本探测里。
+    # type=4 的 CMS 会被同批 T4Probe 写同一批 additional，留给 T4 之后单独回填。
     t4_sites = [s for s in probed_cms if getattr(s, "type", 0) == 4]
+    _resolve_sites = [s for s in probed_cms if getattr(s, "type", 0) != 4]
+    _resolve_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cms-official")
+    _resolve_future = _resolve_pool.submit(
+        _resolve_cms_official_pages, _resolve_sites, parser_resolver,
+        app_settings.PARSE_TEST_TIMEOUT)
+
     if t4_sites:
         stage_ret = pm.run_all({"script_probe": jar_ret, "t4": t4_sites}, parallel=True)
         probed_csp: List[CspSite] = stage_ret["script_probe"]
     else:
         probed_csp = pm.run_all({"script_probe": jar_ret})["script_probe"]
+
+    try:
+        _resolve_future.result()
+    except Exception as exc:  # noqa: BLE001
+        log_warn(f"CMS 官方页并行回填失败（不影响主流程）：{type(exc).__name__}: {exc}")
+    finally:
+        _resolve_pool.shutdown(wait=False)
+    if t4_sites:
+        # T4 已经写完自己那批对象，这里补做官方页回填，语义与原来“先把全部 CMS 回填完再跑 T4”一致。
+        _resolve_cms_official_pages(t4_sites, parser_resolver,
+                                    timeout=app_settings.PARSE_TEST_TIMEOUT)
 
     wr.probed_cms_count = len(probed_cms)
     wr.probed_csp_count = len(probed_csp)
@@ -562,6 +623,7 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
             "config_dir": app_settings.config_dir,
             "alias_txt_path": app_settings.alias_txt_path,
             "alias_add_type_suffix": app_settings.alias_add_type_suffix,
+            "rewrite_local_path": app_settings.rewrite_local_path,
             "av_category_keywords": app_settings.av_category_keywords,
         },
     }

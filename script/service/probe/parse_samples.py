@@ -42,6 +42,12 @@ _PLATFORM_DOMAINS = {
 }
 _MAJOR_PLATFORMS = ("qq", "qiyi", "youku", "mgtv", "bilibili")
 
+# 样本过期阈值（天）：官方播放页通常 1~2 周就失效或被地区限制，
+# 超过该天数只在日志里提示并建议重刷，不擅自改样本内容。
+SAMPLE_STALE_DAYS = 7
+# 由 load_parse_samples 写入：本次加载到的样本年龄（-1 表示未知），供探针日志引用
+SAMPLE_AGE_DAYS = -1
+
 
 def _iter_flag_values(flags) -> Iterable[str]:
     if flags is None:
@@ -84,24 +90,28 @@ def load_parse_samples(path: str = "", config_dir: str = "") -> Dict[str, List[s
     if not isinstance(data, dict):
         return {}
     updated_at = str(data.get("_updated_at") or "").strip()
+    sample_age_days = -1
     if updated_at:
         try:
             dt = datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
             if dt.tzinfo is None:
                 dt = dt.replace(tzinfo=timezone.utc)
             age_days = (datetime.now(timezone.utc) - dt.astimezone(timezone.utc)).days
-            if age_days > 30:
-                log_warn(f"[ParseProbe] 官方平台样本已 {age_days} 天未更新: {path}")
+            sample_age_days = age_days
+            if age_days > SAMPLE_STALE_DAYS:
+                log_warn(
+                    f"[ParseProbe] 官方平台样本已 {age_days} 天未更新（阈值 {SAMPLE_STALE_DAYS} 天）: {path}，"
+                    f"样本失效会让 type0 解析器只能停在 browser_no_media；"
+                    f"请执行 python -m script.tools.refresh_parse_samples --write")
         except Exception:
             log_warn(f"[ParseProbe] 官方平台样本 _updated_at 非法: {updated_at}")
     else:
         log_warn(f"[ParseProbe] 官方平台样本没有 _updated_at，无法判断是否过期: {path}")
-    validated = data.get("_validated")
-    if isinstance(validated, dict):
-        stale = [str(k) for k, v in validated.items()
-                 if isinstance(v, dict) and int(v.get("valid") or 0) <= 0]
-        if stale:
-            log_warn(f"[ParseProbe] 官方平台样本校验失败，仍沿用旧链接: {','.join(stale)}")
+    globals()["SAMPLE_AGE_DAYS"] = sample_age_days
+
+    # 校验结论：明确 valid=0 的样本不再参与测活（拿死页面去测，只会把好解析器测成 browser_no_media）
+    validated = data.get("_validated") if isinstance(data.get("_validated"), dict) else {}
+    dead_by_platform: Dict[str, int] = {}
     out: Dict[str, List[str]] = {}
     for raw_key, raw_urls in data.items():
         if str(raw_key).startswith("_"):
@@ -113,6 +123,21 @@ def load_parse_samples(path: str = "", config_dir: str = "") -> Dict[str, List[s
             raw_urls = [raw_urls]
         if not isinstance(raw_urls, list):
             continue
+        check = validated.get(str(raw_key)) if isinstance(validated, dict) else None
+        # refresh 工具写入 `_validated` 的语义是
+        #   {platform: {"checked": n, "valid": m, "dead": bool}}
+        # 只有 dead=True（至少验了 2 条候选且全失败）才剔除；旧文件没有 dead 字段时，
+        # 仍按"checked>=2 且 valid==0"判定，保证兼容。
+        # 单条候选失败不足以剔除：自动刷新是带预算的部分刷新，可能只验了 1 条。
+        if isinstance(check, dict):
+            checked_n = int(check.get("checked") or 0)
+            valid_n = int(check.get("valid") or 0)
+            dead_flag = check.get("dead")
+            is_dead = bool(dead_flag) if dead_flag is not None else bool(
+                checked_n >= 2 and valid_n <= 0)
+            if checked_n > 0 and valid_n <= 0 and is_dead:
+                dead_by_platform[key] = dead_by_platform.get(key, 0) + 1
+                continue
         urls = []
         for u in raw_urls:
             u = str(u or "").strip()
@@ -120,6 +145,9 @@ def load_parse_samples(path: str = "", config_dir: str = "") -> Dict[str, List[s
                 urls.append(u)
         if urls:
             out.setdefault(key, []).extend(urls)
+    if dead_by_platform:
+        log_warn(f"[ParseProbe] 已剔除校验失败样本：{dict(dead_by_platform)}"
+                 f"（对应平台若无剩余样本，解析器会被记为 unverified 而不是 dead）")
     return out
 
 
@@ -145,8 +173,14 @@ def platform_for_url(url: str) -> str:
 def select_samples(flags, samples: Dict[str, List[str]],
                    cms_urls: Sequence[str] | None = None,
                    max_per_platform: int = 2,
-                   max_total: int = 4) -> List[Tuple[str, str]]:
-    """返回 [(platform, url)]，优先 flag 声明的平台，CMS 只在域名匹配时加入。"""
+                   max_total: int = 4,
+                   spread_platforms: bool = False) -> List[Tuple[str, str]]:
+    """返回 [(platform, url)]，优先 flag 声明的平台，CMS 只在域名匹配时加入。
+
+    spread_platforms=True 时按平台轮转取样本（每平台先取 1 条）。type0 必须用它：
+    旧行为是「按 flag 顺序把 2 条 qq 样本塞满」，导致 90 个嗅探型解析器实际上
+    只被同一个平台的两条会员页测过，样本一旦失效就全体停在 browser_no_media。
+    """
     raw_flags = list(_iter_flag_values(flags))
     platforms = normalize_platforms(flags)
     if not raw_flags:
@@ -156,18 +190,35 @@ def select_samples(flags, samples: Dict[str, List[str]],
         return []
     out: List[Tuple[str, str]] = []
     seen = set()
-    for p in platforms:
-        added = 0
-        for url in (samples.get(p) or []):
-            if url in seen:
-                continue
-            out.append((p, url))
-            seen.add(url)
-            added += 1
-            if added >= max_per_platform or len(out) >= max_total:
+    if spread_platforms:
+        buckets = {p: [u for u in (samples.get(p) or []) if u] for p in platforms}
+        for _round in range(max(1, max_per_platform)):
+            for p in platforms:
+                bucket = buckets.get(p) or []
+                if _round >= len(bucket):
+                    continue
+                url = bucket[_round]
+                if url in seen:
+                    continue
+                out.append((p, url))
+                seen.add(url)
+                if len(out) >= max_total:
+                    break
+            if len(out) >= max_total:
                 break
-        if len(out) >= max_total:
-            break
+    else:
+        for p in platforms:
+            added = 0
+            for url in (samples.get(p) or []):
+                if url in seen:
+                    continue
+                out.append((p, url))
+                seen.add(url)
+                added += 1
+                if added >= max_per_platform or len(out) >= max_total:
+                    break
+            if len(out) >= max_total:
+                break
     for url in (cms_urls or []):
         if len(out) >= max_total:
             break

@@ -367,36 +367,72 @@ class CmsProbe(BaseProbe):
             vod_id = None
             vod_name = ""
             first_play_raw = ""
+            # 候选片单：首条 detail 偶发 500/空响应时不要整站判 fail，
+            # 换第 2、第 3 条再试（每条只是多一次请求，成本远低于丢掉一个站）。
+            vod_cands: List[Tuple[str, str, str]] = []
             if vods:
-                v0 = vods[0]
-                if type_flag == 1:
-                    vod_id = v0.get("vod_id")
-                    vod_name = v0.get("vod_name") or ""
-                    first_play_raw = v0.get("vod_play_url") or ""
-                else:
-                    eid = v0.find("id")
-                    if eid is not None and eid.text:
-                        vod_id = eid.text.strip()
-                    enm = v0.find("name")
-                    if enm is not None and enm.text:
-                        vod_name = enm.text.strip()
+                for v0 in vods[:3]:
+                    cid, cname, cplay = "", "", ""
+                    if type_flag == 1:
+                        cid = str(v0.get("vod_id") or "").strip()
+                        cname = str(v0.get("vod_name") or "")
+                        cplay = str(v0.get("vod_play_url") or "")
+                    else:
+                        eid = v0.find("id")
+                        if eid is not None and eid.text:
+                            cid = eid.text.strip()
+                        enm = v0.find("name")
+                        if enm is not None and enm.text:
+                            cname = enm.text.strip()
+                    if cid and cid not in [c[0] for c in vod_cands]:
+                        vod_cands.append((cid, cname, cplay))
+                if vod_cands:
+                    vod_id, vod_name, first_play_raw = vod_cands[0]
             if not vod_id:
                 self._mark(item, {"category": "fail"}, "list 无 vod_id")
                 return True, item, "", f"CMS list接口获取不到vod_id，保留并记 fail key={key}"
             # ---- detail 接口，兼容 ids / id 两个参数 ----
             sep = "&" if "?" in api_url else "?"
-            detail_url_1 = f"{api_url}{sep}ac=detail&ids={vod_id}"
-            resp_detail = self._get_with_retry(session, detail_url_1, retries=1)
-            detail_text = resp_detail.text
-            if resp_detail.status_code != 200 or len(detail_text) < 30:
-                detail_url_2 = f"{api_url}{sep}ac=detail&id={vod_id}"
-                resp_detail = self._get_with_retry(session, detail_url_2, retries=1)
-                detail_text = resp_detail.text
-            if resp_detail.status_code not in (200, 201):
-                self._mark(item, {"category": "ok", "detail": "fail"}, "detail 请求失败")
-                return True, item, "", f"CMS detail接口请求失败，保留并记 fail key={key}"
-            detail_type_flag, parsed_detail_data = self._parse_response(detail_text)
-            detail_parsed = (detail_type_flag != -1 and parsed_detail_data is not None)
+            # ---- detail 接口：兼容 ids / id 两个参数；首条失败就换下一条片单 ----
+            detail_type_flag = -1
+            parsed_detail_data = None
+            detail_parsed = False
+            detail_text = ""
+            resp_detail = None
+            detail_attempts: List[Dict[str, Any]] = []
+            for cand_id, cand_name, cand_play in (vod_cands or [(vod_id, vod_name, first_play_raw)]):
+                d_url = f"{api_url}{sep}ac=detail&ids={cand_id}"
+                r1 = self._get_with_retry(session, d_url, retries=1)
+                d_text = r1.text
+                src = "ids"
+                if r1.status_code != 200 or len(d_text) < 30:
+                    d_url2 = f"{api_url}{sep}ac=detail&id={cand_id}"
+                    r1 = self._get_with_retry(session, d_url2, retries=1)
+                    d_text = r1.text
+                    src = "id"
+                t_flag, t_data = self._parse_response(d_text)
+                t_parsed = (t_flag != -1 and t_data is not None)
+                has_p = bool(self._first_play_url_any(t_data, t_flag)) if t_parsed else False
+                detail_attempts.append({"vod_id": cand_id, "src": src,
+                                        "http": r1.status_code, "parsed": t_parsed,
+                                        "has_play": has_p})
+                if not (t_parsed and has_p):
+                    continue   # 换下一条片单再试
+                detail_text, resp_detail = d_text, r1
+                detail_type_flag, parsed_detail_data = t_flag, t_data
+                detail_parsed = True
+                vod_id, vod_name, first_play_raw = cand_id, cand_name, cand_play
+                break
+            if vod_cands:
+                item.additional["detail_attempts"] = detail_attempts
+            if not detail_parsed:
+                http_fail = bool(detail_attempts) and all(
+                    a.get("http") not in (200, 201) for a in detail_attempts)
+                msg = "detail 请求失败" if http_fail else (
+                    "detail 解析失败" if not any(a.get("parsed") for a in detail_attempts)
+                    else "无播放地址")
+                self._mark(item, {"category": "ok", "detail": "fail"}, msg)
+                return True, item, "", f"CMS {msg}（已试 {len(detail_attempts)} 条片单）key={key}"
             # 播放地址存在性（不限协议）：token / 网盘 / 解析型也算"源声称能播"，
             # 不能因为不是 http 直链就判 detail fail（大量可播源会被误杀）
             play_any = ""
@@ -420,10 +456,15 @@ class CmsProbe(BaseProbe):
                 self._mark(item, {"category": "ok", "detail": "fail"}, "detail 解析失败")
                 return True, item, "", f"CMS detail 解析失败，保留并记 fail key={key}"
             if not has_play:
+                # 走到这里说明候选片单都没 play，按无播放地址记 fail（保留站点）
                 self._mark(item, {"category": "ok", "detail": "fail"}, "无播放地址")
                 return True, item, "", f"CMS 无播放地址，保留并记 fail key={key}"
             # ---- search 级（优先用站点自己的首个片名做关键词，命中率更高）----
             search_word = (vod_name or self.search_word or "爱").strip()[:20]
+            # 站点自身真实片名：供 FourKProbe 在配置片名全部搜不到时兜底（一定存在于本站）
+            if vod_name:
+                item.additional["sample_vod_name"] = vod_name.strip()[:60]
+                item.additional["sample_vod_id"] = str(vod_id)
             search_ok, search_msg = self._probe_search(session, api_url, search_word)
             item.latency = http_latency
             self._mark(item, {

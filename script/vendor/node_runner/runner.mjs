@@ -23,6 +23,7 @@ import readline from 'node:readline';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { Worker } from 'node:worker_threads';
 
 const require = createRequire(import.meta.url);
 
@@ -430,6 +431,86 @@ const p = JSON.parse(Buffer.from(process.argv[1], 'base64').toString('utf8'));
 })();
 `;
 
+/**
+ * 常驻同步 HTTP 通道：worker_threads + SharedArrayBuffer + Atomics.wait。
+ *
+ * drpy 的 `req()` 必须同步返回，但主线程阻塞后事件循环停摆，fetch 无法完成。
+ * worker 线程不受主线程 Atomics.wait 影响，因此由它跑 fetch，主线程只等状态位。
+ * 相比旧 spawnSync（每请求新进程 + 新 TLS，实测 0.45s），这里复用进程与连接池。
+ * 任意失败都会返回 null，由调用方回退到 spawnSync 老路径，保证不因新路径失效而全挂。
+ */
+const SYNC_HTTP_WORKER = (() => {
+  const REQ_CAP = 1 << 20;      // 1MB 请求体（含 POST form/json）
+  const RESP_CAP = 12 << 20;    // 12MB 响应体（HTML/JSON 足够）
+  let worker = null;
+  let ctrl = null;
+  let reqBuf = null;
+  let respBuf = null;
+  let seq = 0;
+  let disabled = false;
+
+  const workerFile = path.join(path.dirname(fileURLToPath(import.meta.url)), 'sync_http_worker.mjs');
+
+  function start() {
+    try {
+      const sab = new SharedArrayBuffer(16);
+      ctrl = new Int32Array(sab);
+      const reqSab = new SharedArrayBuffer(REQ_CAP);
+      const respSab = new SharedArrayBuffer(RESP_CAP);
+      reqBuf = new Uint8Array(reqSab);
+      respBuf = new Uint8Array(respSab);
+      worker = new Worker(workerFile, { workerData: { sab, reqSab, respSab } });
+      worker.on('error', () => { disabled = true; });
+      worker.unref();
+      return true;
+    } catch (e) {
+      process.stderr.write('[sync-http] worker 启动失败，回退 spawnSync: ' + (e && e.message ? e.message : e) + '\n');
+      disabled = true;
+      worker = null;
+      return false;
+    }
+  }
+
+  function restart() {
+    try { if (worker) worker.terminate(); } catch { /* ignore */ }
+    worker = null;
+    ctrl = null;
+    return start();
+  }
+
+  function call(payload, timeoutMs) {
+    if (disabled) return null;
+    if (!worker && !start()) return null;
+    let bytes;
+    try { bytes = Buffer.from(JSON.stringify(payload), 'utf8'); } catch { return null; }
+    if (bytes.length > REQ_CAP) return null;
+    try {
+      reqBuf.set(bytes);
+      Atomics.store(ctrl, 1, bytes.length);
+      Atomics.store(ctrl, 2, 0);
+      Atomics.store(ctrl, 3, ++seq);
+      Atomics.store(ctrl, 0, 1);
+      Atomics.notify(ctrl, 0);
+      const deadline = Date.now() + timeoutMs;
+      // 先判状态再等，避免请求极快完成时错过 not-equal 的短路。
+      while (Atomics.load(ctrl, 0) !== 2) {
+        const left = deadline - Date.now();
+        if (left <= 0) { restart(); return null; }
+        Atomics.wait(ctrl, 0, 1, Math.min(left, 250));
+      }
+      const len = Atomics.load(ctrl, 2);
+      const text = Buffer.from(respBuf.buffer, 0, len).toString('utf8');
+      Atomics.store(ctrl, 0, 0);
+      return JSON.parse(text);
+    } catch (e) {
+      restart();
+      return null;
+    }
+  }
+
+  return { call, restart };
+})();
+
 function syncCurl(url, options = {}) {
   const headers = normalizeHeaders(options.headers);
   if (!Object.keys(headers).some(k => k.toLowerCase() === 'user-agent')) headers['User-Agent'] = DEFAULT_UA;
@@ -446,7 +527,7 @@ function syncCurl(url, options = {}) {
     return { ok: false, status: 500, code: 500, headers: {}, content: '', error: 'Error: raw bytes require async request' };
   }
   const timeout = Math.min(Number(options.timeout) || 10000, 30000);
-  const payload = Buffer.from(JSON.stringify({
+  const reqPayload = {
     url: withParams(url, options.params),
     method,
     headers,
@@ -455,7 +536,12 @@ function syncCurl(url, options = {}) {
     buffer: Number(options.buffer || 0),
     charset: options.charset || 'utf-8',
     redirect: Number(options.redirect ?? 1) === 1 ? 1 : 0,
-  }), 'utf8').toString('base64');
+  };
+  // 首选常驻 worker（连接复用，无进程启动开销）
+  const fast = SYNC_HTTP_WORKER.call(reqPayload, timeout + 3000);
+  if (fast && typeof fast === 'object') return fast;
+  // 回退：老 spawnSync 路径
+  const payload = Buffer.from(JSON.stringify(reqPayload), 'utf8').toString('base64');
   try {
     const r = spawnSync(process.execPath, ['-e', SYNC_FETCH_SCRIPT, payload], {
       encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: timeout + 5000,
@@ -1131,6 +1217,20 @@ async function preloadRemotes(code, store, depth = 3, base = '') {
   }
 }
 
+/**
+ * 相对 import 缺失时允许回退到内置 lib 的白名单。
+ *
+ * drpy2 的 ESM 版驱动会 `import {cheerio, 模板} from "./drpy-core-lite.min.js"`，
+ * 而订阅只提供驱动本体，兄弟文件永远不在缓存目录里。这类“框架级兄弟依赖”
+ * 必须按文件名回退，否则整个驱动在 init 阶段就崩（来源是好的，判死是误判）。
+ * 只放行已知结构可对齐的文件，避免拿结构不同的模块硬顶，把真缺依赖伪装成别的错误。
+ */
+const RELATIVE_LIB_FALLBACK = new Set([
+  'drpy-core-lite.min.js', 'drpy-core.min.js',
+  '模板.js', 'cheerio.min.js', 'gbk.js', 'crypto-js.js',
+  'catvod.js', 'similarity.js', 'http.js', 'net.js', 'dialog.js',
+]);
+
 /** ESM specifier → 可 require 的路径；assets://js/lib/x.js 映射到内置 lib 目录 */
 function resolveSpec(src, base = '') {
   if (typeof src === 'string' && src === 'catvod') return path.join(LIB_DIR, 'catvod.js');
@@ -1143,7 +1243,20 @@ function resolveSpec(src, base = '') {
     if (base && /^https?:/.test(base)) {
       try { return new URL(src, base).toString(); } catch { return src; }
     }
-    if (base) return path.resolve(path.dirname(base), src);
+    if (base) {
+      const resolved = path.resolve(path.dirname(base), src);
+      // 兄弟依赖不在缓存目录 → 按 basename 回退内置 lib（drpy-core-lite.min.js 等）
+      try {
+        if (!fs.existsSync(resolved)) {
+          const name = path.basename(resolved);
+          if (RELATIVE_LIB_FALLBACK.has(name)) {
+            const libFile = path.join(LIB_DIR, name);
+            if (fs.existsSync(libFile)) return libFile;
+          }
+        }
+      } catch { /* 探测失败按原路径走 */ }
+      return resolved;
+    }
   }
   return src;
 }
@@ -1195,12 +1308,17 @@ function esmToCjs(code, base = '') {
     const before = code;
     // 1) 副作用 import "x";
     code = code.replace(PAT_SIDE,
-      (_m, pre, sp, src) => `${pre}${sp}try{__require(${JSON.stringify(resolveSpec(src, base))})}catch(e){console.error("[import fail]",${JSON.stringify(resolveSpec(src, base))})}`);
+      (_m, pre, sp, src) => `${pre}${sp}try{__require(${JSON.stringify(resolveSpec(src, base))})}catch(e){console.error("[import fail]",${JSON.stringify(resolveSpec(src, base))},e&&e.message)}`);
     // 2) import X / {A as a} / * as X from "x";
     code = code.replace(PAT_FROM, (_m, pre, sp, clause, src) => {
-      const spec = JSON.stringify(resolveSpec(src, base));
+      const resolved = resolveSpec(src, base);
+      const spec = JSON.stringify(resolved);
       const tmp = `__i${n++}`;
-      const out = [`let ${tmp}=null;`, `try{${tmp}=__require(${spec})}catch(e){console.error("[import fail]",${spec})}`];
+      const out = [`let ${tmp}=null;`, `try{${tmp}=__require(${spec})}catch(e){console.error("[import fail]",${spec},e&&e.message)}`];
+      // 相对 import 在本地 cache 驱动里很常见（api 是本地路径，base 是原始远程 URL）。
+      // 这里仍按 **原始 specifier** 判断是否远程：只有显式 http(s) 的命名导入才走
+      // 内置 模板.js/cheerio.min.js 兜底；`./drpy-core-lite.min.js` 缺失时不能拿
+      // 结构不同的本地 模板.js 硬顶，否则会把“源依赖缺失”伪装成 js.replace 错误。
       const isRemote = /^https?:/.test(src);
       const named = clause.match(/^\{(.+)\}$/s);
       if (named) {
@@ -1253,7 +1371,10 @@ function esmToCjs(code, base = '') {
       return `${pre}${sp}const ${tmp}=__require(${spec});${assigns}`;
     });
     // 3) export { A as a, B } → exports.a=A; exports.B=B;
-    code = code.replace(/(^|[;{}\n])([ \t]*)export\s*\{([A-Za-z0-9_$,\s]+)\}\s*;?/g, (_m, pre, sp, items) =>
+    //    注意：新版 drpy-core-lite 的导出名单里有中文符号（如 `i as 模板`），
+    //    旧正则只允许 [A-Za-z0-9_$,\s]，会把整条 export 原样留给 vm，
+    //    报 "Unexpected token 'export'"，进而 模板=null、init 报 getMubans 错误。
+    code = code.replace(/(^|[;{}\n])([ \t]*)export\s*\{([^}]+)\}\s*;?/g, (_m, pre, sp, items) =>
       `${pre}${sp}` + items.split(',').map(s => s.trim()).filter(Boolean).map(it => {
         const [local, exported] = it.includes(' as ') ? it.split(/\s+as\s+/) : [it, it];
         return `exports.${exported.trim()}=${local.trim()};`;
@@ -1328,53 +1449,6 @@ function hardenEvalCalls(code) {
     i = j + 1;
   }
   return out;
-}
-
-/** 执行 rule.hostJs，解析出真实域名；成功后清空 hostJs，避免引擎二次执行失败又把 host 清成空。 */
-function resolveHostJs(ruleObj) {
-  if (!ruleObj || typeof ruleObj.hostJs !== 'string' || !ruleObj.hostJs.trim()) return ruleObj;
-  let origin = String(ruleObj.host || '').trim();
-  // 引擎是先合并模板再执行 hostJs；这里要提前取模板里的 host，否则模板源拿到空 origin
-  if (!origin && ruleObj.模板) {
-    try {
-      const mb = loadMubanTemplates();
-      const tpl = mb && mb[ruleObj.模板];
-      if (tpl && tpl.host) origin = String(tpl.host).trim();
-    } catch { /* ignore */ }
-  }
-  try {
-    const sb = {
-      HOST: origin,
-      PC_UA: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-      MOBILE_UA: 'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/77.0.3865.120 MQQBrowser/6.2 Mobile Safari/537.36',
-      request: (u, o = {}) => (syncCurl(u, o) || {}).content || '',
-      jsp: { pdfh: (h, r) => parseByRule(h, r, false), pdfa: (h, r) => parseByRule(h, r, true) },
-      pdfh: (h, r) => parseByRule(h, r, false),
-      pdfa: (h, r) => parseByRule(h, r, true),
-      print: () => {},
-      getItem: () => '', setItem: () => {}, clearItem: () => {},
-      rule: ruleObj, MY_URL: origin,
-      console: { log: () => {}, error: () => {}, warn: () => {} },
-      urljoin: joinUrlCompat,
-      setTimeout, clearTimeout,
-    };
-    vm.createContext(sb);
-    vm.runInContext(String(ruleObj.hostJs), sb, { filename: 'hostJs.js', timeout: 8000 });
-    let h = String(sb.HOST || '').trim();
-    if (h) {
-      try { h = new URL(h, origin || undefined).toString(); } catch { /* 保留原值 */ }
-      if (/^https?:\/\//i.test(h)) {
-        ruleObj.host = h.replace(/\/+$/, '');
-        process.stderr.write(`[hostJs] 解析到新 host: ${ruleObj.host}\n`);
-      }
-    }
-  } catch (e) {
-    process.stderr.write('[hostJs fail] ' + (e && e.message ? e.message : e) + '\n');
-  }
-  // 不论成功与否都清掉，engine init 里 hostJs 失败会用空 HOST 覆盖 rule.host
-  if (!ruleObj.host && origin) ruleObj.host = origin;
-  ruleObj.hostJs = '';
-  return ruleObj;
 }
 
 /**
@@ -1972,13 +2046,47 @@ async function tryLoadModernEsm(code, api, host, siteKey) {
   }
 }
 
-async function loadSpider(api, siteKey, extRaw) {
+/**
+ * 判断 api 自身是否就是一个 drpy 规则文件（var rule = {...}）。
+ * 这类源没有 init/home 等出口，不能当普通 spider 执行；
+ * 必须把原始规则源码交给 drpy2 引擎，在引擎作用域里 eval，才能和 FongMi 对齐。
+ * 真正的 drpy2.min.js 带 export default / module.exports，会被这里排除。
+ */
+function looksLikeDrpyRuleSource(code) {
+  if (!code || typeof code !== 'string') return false;
+  const text = code.replace(/^\uFEFF/, '');
+  const hasRule = /(?:^|[;{}\n])\s*(?:(?:var|let|const)\s+)?rule\s*=\s*\{/.test(text);
+  if (!hasRule) return false;
+  const hasSpiderEntry = /__jsEvalReturn|__JS_SPIDER__|export\s+default|module\.exports|exports\s*\.\s*[A-Za-z_$][\w$]*\s*=|function\s+init\s*\(/.test(text);
+  return !hasSpiderEntry;
+}
+
+async function loadSpider(api, siteKey, extRaw, apiBase = '') {
   SITE_KEY = siteKey; API = api; MODERN = false; SPIDER = null;
   let code = await fetchSource(api);
   isCat = code.includes('__jsEvalReturn');
   const rawCode = code;
+  // api 可能是本地 cache 路径；驱动里的 import "./drpy-core-lite.min.js"
+  // 必须按原始远程 URL 解析，否则会被误判成同目录本地文件而 import 失败。
+  const codeBase = apiBase || api;
+
+  // drpy 规则源直载：不在主沙箱里预执行 var rule，否则规则函数会落在错误的作用域。
+  // 交给 drpy2.init(规则源码)，由引擎自己 eval(替换 var rule)，与 FongMi 完全同序。
+  if (looksLikeDrpyRuleSource(rawCode)) {
+    try {
+      const eng = loadLib('drpy2.js');
+      const drpy = eng && (eng.default || eng);
+      if (drpy && typeof drpy.init === 'function') {
+        SPIDER = drpy;
+        return { style: 'drpy-rule', ruleCode: rawCode.replace(/^\uFEFF/, '') };
+      }
+    } catch (e) {
+      process.stderr.write('[drpy rule load fail] ' + (e && e.message ? e.message : e) + '\n');
+    }
+  }
+
   code = hardenEvalCalls(code);
-  code = esmToCjs(code, api);
+  code = esmToCjs(code, codeBase);
   assertNoEsmSyntax(code, path.basename(api));
   if (process.env.SD_DEBUG_ESM) {
     try { fs.writeFileSync(path.join(process.env.SD_DEBUG_ESM, 'src-' + path.basename(api) + '.cjs'), code, 'utf8'); } catch { /* ignore */ }
@@ -2035,20 +2143,32 @@ async function loadSpider(api, siteKey, extRaw) {
   const moduleShim = { exports: {} };
   // 远程 import 预取：drpy2.min.js 这类驱动从 https 引 模板/cheerio/gbk 等库，
   // require 是同步的，所以必须在执行源码之前先把远程库拉下来。
+  // 注意必须扫**原始源码**：esmToCjs 之后 import 已经被改写成 __require("https://...")，
+  // collectImportSpecs 就扫不到 specifier，drpy2 的 模板 会落到本地 percent-encoded
+  // basename（%E6%A8%A1%E6%9D%BF.js）找不到，最终拿 stub，init 报
+  // "模板.getMubans is not a function"。
   const remoteSrc = new Map();
   const remoteMods = new Map();
-  await preloadRemotes(code, remoteSrc, 3, api);
+  await preloadRemotes(rawCode, remoteSrc, 3, codeBase);
+  if (process.env.SD_DEBUG_REMOTE) {
+    process.stderr.write('[remote preload] base=' + codeBase + ' keys=' + JSON.stringify([...remoteSrc.keys()]) + '\n');
+  }
   const requireShim = (name) => {
     if (name === 'catvod:host') return host;
     if (name === 'catvod') name = path.join(LIB_DIR, 'catvod.js');
     if (remoteSrc.has(name)) {
       if (!remoteMods.has(name)) {
-        let rc = esmToCjs(remoteSrc.get(name), name);
-        assertNoEsmSyntax(rc, 'remote:' + name);
-        const m = { exports: {} };
-        const wrapRemote = vm.runInContext(`(function(exports, __require, module){\n${rc}\n})`, ctx, { filename: 'remote-' + remoteMods.size + '.js' });
-        wrapRemote(m.exports, requireShim, m);
-        remoteMods.set(name, m.exports);
+        try {
+          let rc = esmToCjs(remoteSrc.get(name), name);
+          assertNoEsmSyntax(rc, 'remote:' + name);
+          const m = { exports: {} };
+          const wrapRemote = vm.runInContext(`(function(exports, __require, module){\n${rc}\n})`, ctx, { filename: 'remote-' + remoteMods.size + '.js' });
+          wrapRemote(m.exports, requireShim, m);
+          remoteMods.set(name, m.exports);
+        } catch (e) {
+          process.stderr.write('[remote mod fail] ' + name + ' :: ' + (e && e.message ? e.message : e) + '\n');
+          throw e;
+        }
       }
       return remoteMods.get(name);
     }
@@ -2060,14 +2180,12 @@ async function loadSpider(api, siteKey, extRaw) {
     }
   };
   // 参数名避开源码常见顶层 let（siteKey/ext 常被源重复声明）——用 __ 双下划线命名
-  // wrapper 末尾内联探针：把 drpy rule（若源声明了 var rule）导出到 globalThis
-  // —— rule 是 wrapper 函数作用域内的 var，函数返回后即销毁，事后 eval 探针拿不到
   // drpy 驱动的规则代码用直白 eval 执行，重复执行同一段规则时会撞上
   // "Identifier 'x' has already been declared"（quickjs 下宽容、V8 下严格）。
   // 这里把驱动里的 eval( 换成 __sdEval：失败时把 let/const 退化成 var 再跑一次，
   // 既保留直白 eval 的调用方作用域语义，又能兼容这类规则。
   const evalPrologue = 'const __sdEval=(thunk)=>{try{return thunk()}catch(e){throw e}};';
-  const wrapped = `(function(exports, __require, module, __filename, __dirname, __siteKey, __ext){\n${evalPrologue}\n${code}\n;(function(){ try { if (typeof __JS_SPIDER__ !== 'undefined') { globalThis.__JS_SPIDER__ = __JS_SPIDER__; exports.__JS_SPIDER__ = __JS_SPIDER__; } } catch(e) {} try { if (typeof __jsEvalReturn === 'function') exports.__jsEvalReturn = __jsEvalReturn; } catch(e) {} try { globalThis.__DRPY_RULE__ = (typeof rule !== 'undefined') ? rule : undefined; } catch(e) {} })();\n})`;
+  const wrapped = `(function(exports, __require, module, __filename, __dirname, __siteKey, __ext){\n${evalPrologue}\n${code}\n;(function(){ try { if (typeof __JS_SPIDER__ !== 'undefined') { globalThis.__JS_SPIDER__ = __JS_SPIDER__; exports.__JS_SPIDER__ = __JS_SPIDER__; } } catch(e) {} try { if (typeof __jsEvalReturn === 'function') exports.__jsEvalReturn = __jsEvalReturn; } catch(e) {} })();\n})`;
   const fn = vm.runInContext(wrapped, ctx, { filename: path.basename(api) });
   fn(moduleShim.exports, requireShim, moduleShim, api, path.dirname(api), siteKey, extRaw);
 
@@ -2094,19 +2212,7 @@ async function loadSpider(api, siteKey, extRaw) {
   if (modHit.length) { SPIDER = mod; return { style: 'exports' }; }
   const ctxHit = FN_NAMES.filter(k => typeof ctx[k] === 'function');
   if (ctxHit.length) { SPIDER = ctx; return { style: 'global' }; }
-  // drpy rule 模板源（var rule = {一级/二级/搜索...}）：探针已在 wrapper 末尾把 rule 导出
-  if (ctx.__DRPY_RULE__ && typeof ctx.__DRPY_RULE__ === 'object') {
-    const eng = loadLib('drpy2.js');
-    const drpy = eng && (eng.default || eng);
-    if (drpy && typeof drpy.init === 'function') {
-      SPIDER = drpy;
-      const ruleObj = ctx.__DRPY_RULE__;
-      resolveHostJs(ruleObj);
-      // 引擎 init 收 ext：传 rule 对象（官方引擎 typeof ext == 'object' 分支）
-      return { style: 'drpy-rule', ruleObj };
-    }
-  }
-  throw new Error('未找到源出口（__jsEvalReturn / __JS_SPIDER__ / export default / exports 方法 / global 方法 / drpy rule）');
+  throw new Error('未找到源出口（__jsEvalReturn / __JS_SPIDER__ / export default / exports 方法 / global 方法）');
 }
 
 function loadLib(name) {
@@ -2123,7 +2229,13 @@ function loadLib(name) {
   // 内置 lib：cat.js 等从本地 lib 目录（已复制 FongMi quickjs assets 原生 lib，ESM export）
   // 或 npm 解析；require 走 createRequire（CJS），ESM 库用动态 import 需异步——这里同步场景
   // 直接用 vm 预编译为 CJS 兼容：把 export{...} 转成 exports 赋值再执行。
-  const base = path.basename(name).replace(/\.(js|mjs)$/, '');
+  const base = (() => {
+    let b = path.basename(name).replace(/\.(js|mjs)$/, '');
+    // drpy2 远程 import 常是 percent-encoded（.../%E6%A8%A1%E6%9D%BF.js）；
+    // 预取失败时按 basename 回退内置 lib，要先解码成 模板.js，否则找不到本地兜底。
+    try { b = decodeURIComponent(b).replace(/\.(js|mjs)$/, ''); } catch { /* ignore */ }
+    return b;
+  })();
   const localFile = fs.existsSync(name) ? name : path.join(LIB_DIR, base + '.js');
   if (fs.existsSync(localFile)) {
     // 内置库同样是 ESM（export default / export{...}），统一走 esmToCjs 转成 CJS
@@ -2187,14 +2299,30 @@ function loadLib(name) {
 }
 
 // ext 语义（quickjs Spider.getExt）：cat 风格收 {stype,skey,ext}；普通收原 ext（JSON 字符串会 parse）
+/**
+ * FongMi 的 Json.valid() 用 new JSONObject(text)，只接受 JSON 对象。
+ * 这里必须保持一致：数组/null/布尔/数字都保持原字符串，不能当配置对象传给 init。
+ */
+function parseExtObject(extRaw) {
+  if (typeof extRaw !== 'string') return null;
+  const text = extRaw.trim();
+  if (!text.startsWith('{') || !text.endsWith('}')) return null;
+  try {
+    const value = JSON.parse(text);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 function prepareExt(extRaw) {
   if (MODERN) return extRaw;  // FongMi 现代 Spider：init 收到原始 ext 字符串
+  const obj = parseExtObject(extRaw);
   if (isCat) {
-    let e = extRaw;
-    try { e = JSON.parse(extRaw); } catch { /* 保持字符串 */ }
-    return { stype: 3, skey: SITE_KEY, ext: e };
+    // FongMi 旧版：cat 源 init 收 {stype:3, skey, ext}，ext 仅在 JSON 对象时解析
+    return { stype: 3, skey: SITE_KEY, ext: obj ?? extRaw };
   }
-  try { return JSON.parse(extRaw); } catch { return extRaw; }
+  return obj ?? extRaw;
 }
 
 // ---------- RPC ----------
@@ -2219,6 +2347,15 @@ function callFn(fn, args) {
   const impl = (SPIDER && typeof SPIDER[fn] === 'function')
     ? fn
     : (ALIAS[fn] && SPIDER && typeof SPIDER[ALIAS[fn]] === 'function' ? ALIAS[fn] : fn);
+  // pipeline 的 JS 分支统一传 [[vid]]，因为现代源 detailContent(ids) 需要 List。
+  // 但 FongMi 旧式 Spider.detailContent 实际是 call("detail", ids.get(0))，
+  // drpy2/drpy 的 detail(vod_url) 也按**单字符串**处理（会直接 split('$')/indexOf）。
+  // 旧式源如果收到 [vid]，会报 "vod_url.indexOf is not a function" 或空详情。
+  // 只在真正命中旧式 detail() 时解包，detailContent 形态保持 List 语义。
+  if (fn === 'detail' && impl === 'detail' && args.length === 1
+      && Array.isArray(args[0]) && args[0].length === 1) {
+    args = [args[0][0]];
+  }
   if (!SPIDER || typeof SPIDER[impl] !== 'function') return { raw: '', ms: 0, err: `源未实现 ${fn}()` };
   const t0 = Date.now();
   const normalize = (v) => {
@@ -2294,7 +2431,7 @@ async function handle(req) {
   if (req.method === 'init') {
     const { api, siteKey, ext } = req.params;
     try {
-      const info = await loadSpider(api, siteKey, ext ?? '');
+      const info = await loadSpider(api, siteKey, ext ?? '', req.params.apiBase || '');
       if (SPIDER) {
         try { if (!SPIDER.siteKey) SPIDER.siteKey = siteKey; } catch { /* ignore */ }
         try { if (!SPIDER.net && SD_NET) SPIDER.net = SD_NET; } catch { /* ignore */ }
@@ -2302,13 +2439,12 @@ async function handle(req) {
         try { if (!SPIDER.js && SD_NET) SPIDER.js = { eval: () => { throw new Error('nested JS eval is not supported by desktop probe'); } }; } catch { /* ignore */ }
       }
       // quickjs Spider.init → call("init", getExt(ext))；源 init 多为 async（内部 await req）
-      // drpy rule 源没有普通 init：直接走下面的 ruleObj 初始化，避免用空 ext 先 init 一次把状态打乱
-      if (info.style !== 'drpy-rule' && SPIDER && typeof SPIDER.init === 'function') {
+      if (info.style === 'drpy-rule') {
+        // 规则源码交给 drpy2 引擎，由引擎在自身作用域内 eval(替换 var rule)
+        if (!info.ruleCode) throw new Error('drpy rule 源缺少规则源码');
+        await SPIDER.init(info.ruleCode);
+      } else if (SPIDER && typeof SPIDER.init === 'function') {
         await SPIDER.init(prepareExt(ext ?? ''));
-      }
-      // drpy rule 源：引擎已就位但需要传 rule 对象（loadSpider 无法提前知道 style）
-      if (info.style === 'drpy-rule' && info.ruleObj) {
-        await SPIDER.init(info.ruleObj);
       }
       return { id: req.id, result: { ok: true, style: info.style, cat: isCat } };
     } catch (e) {

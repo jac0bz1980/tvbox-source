@@ -149,9 +149,18 @@ def _doc_items(doc: dict) -> list:
     return []
 
 
+def _http_session():
+    """线程本地复用 session：4K 片名 search/detail 每站 3~9 次请求，keep-alive 省握手。"""
+    try:
+        from script.utils.http_client import get_thread_session
+        return get_thread_session(pool_size=12)
+    except Exception:  # noqa: BLE001
+        return requests
+
+
 def _get_json(api: str, query: str, timeout: float) -> dict:
     try:
-        resp = requests.get(_append_query(api, query), timeout=(4, max(5.0, timeout)),
+        resp = _http_session().get(_append_query(api, query), timeout=(4, max(5.0, timeout)),
                             headers={"User-Agent": _UA, "Accept": "application/json,*/*"},
                             verify=False, stream=True)
         try:
@@ -409,7 +418,7 @@ def _best_hls_variant(url: str, headers: dict, timeout: float = 8.0) -> str:
     if re.search(r"(token|expires|sign|pkey|auth|pan1\.php)", str(url), re.I):
         return url
     try:
-        resp = requests.get(url, timeout=(4, max(5.0, timeout)), headers={
+        resp = _http_session().get(url, timeout=(4, max(5.0, timeout)), headers={
             "User-Agent": _UA, "Accept": "*/*", **(headers or {}),
         }, verify=False, stream=True)
         body = resp.raw.read(65536, decode_content=True) or b""
@@ -922,6 +931,29 @@ class FourKProbe:
                 groups.append(group)
                 if on_group is not None and on_group(group):
                     break
+        # ---- 片名兜底：配置片名全部 search 落空时，用站点自身真实存在的片名再试 ----
+        # 片名来自该站自己的 list 返回（cms_probe 记录 sample_vod_name），
+        # 一定能被本站 search 命中，解决"空枪/走马上任"这类片名在小站不存在的问题。
+        if not groups and self.last_fallback:
+            own = str(extra.get("sample_vod_name") or "").strip()
+            if own and own not in titles:
+                # 只用剩余预算的一半，避免兜底把整站预算吃光
+                sub_deadline = deadline
+                if deadline is not None:
+                    remain = deadline - time.monotonic()
+                    if remain <= 3.0:
+                        diags.append({"title": own, "status": "budget_skipped",
+                                      "reason": "own_title_no_budget"})
+                        return groups, diags
+                    sub_deadline = time.monotonic() + min(remain * 0.6, self.title_timeout * 3)
+                lines, diag = self._cms_search_title(item, own, deadline=sub_deadline)
+                diag["via"] = "own_title"
+                diags.append(diag)
+                if lines:
+                    groups.append({"title": own, "lines": lines, "via": "cms:own_title"})
+                else:
+                    diags.append({"title": own, "status": "own_title_no_lines",
+                                  "reason": "site_own_title_failed"})
         return groups, diags
 
     def _fallback_candidates(self, extra: dict) -> List[dict]:

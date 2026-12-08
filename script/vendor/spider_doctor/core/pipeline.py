@@ -13,6 +13,16 @@ import requests
 from script.utils import local_proxy
 from script.utils.url_safety import is_private_host, normalize_url
 
+
+def _http_session():
+    """线程本地复用 session：播放页/直链校验一轮会打 3~5 个请求，keep-alive 能省掉重复握手。"""
+    try:
+        from script.utils.http_client import get_thread_session
+        return get_thread_session()
+    except Exception:  # noqa: BLE001
+        return requests
+
+
 from .checker import (
     SiteReport,
     StepResult,
@@ -123,8 +133,9 @@ def _media_reachable(url: str, timeout: float = 6.0,
     if extra_headers:
         headers.update({str(k): str(v) for k, v in extra_headers.items()})
     try:
-        resp = requests.get(url, headers=headers, timeout=(4, max(4.0, timeout)),
-                            stream=True, verify=False, allow_redirects=True)
+        resp = _http_session().get(url, headers=headers,
+                                   timeout=(4, max(4.0, timeout)),
+                                   stream=True, verify=False, allow_redirects=True)
         code = resp.status_code
         ctype = (resp.headers.get("Content-Type") or "").lower()
         body = b""
@@ -171,8 +182,9 @@ def _sniff_page_media(url: str, timeout: float = 6.0,
     if extra_headers:
         headers.update({str(k): str(v) for k, v in extra_headers.items()})
     try:
-        resp = requests.get(url, headers=headers, timeout=(4, max(4.0, timeout)),
-                            stream=True, verify=False, allow_redirects=True)
+        resp = _http_session().get(url, headers=headers,
+                                   timeout=(4, max(4.0, timeout)),
+                                   stream=True, verify=False, allow_redirects=True)
         code = resp.status_code
         body = resp.raw.read(2 * 1024 * 1024, decode_content=True) or b""
         resp.close()
@@ -440,6 +452,57 @@ def _run_play_candidates(play_fn, candidates, timeout: float,
     return last or StepResult("play", False, detail="无可用播放线路")
 
 
+def _detail_direct_play(detail_raw: str, timeout: float) -> StepResult | None:
+    """detail 已给出直链时，直接验证该直链。
+
+    背景：drpy/cat 源常见形态是 detailContent 里就带了 m3u8 直链（play_url 字段），
+    但 play() 只是把集数 id 交给官方解析器。旧逻辑只认 play() 的返回值，
+    这类站会停在 "parser_no_url" → play=nt → 低于 usable 阈值，被误判为不可用。
+    这里在 play 失败后回读 detail 原始 JSON 里的直链，用 Range+正文校验实测一次。
+    """
+    urls: list[str] = []
+    # API 返回常把 `/` 转义成 `\/`，先解一层再匹配
+    text = (detail_raw or "").replace("\\/", "/")
+    for m in _MEDIA_RE.finditer(text):
+        cand = normalize_url(m.group(0).replace("\\/", "/"))
+        if not cand or cand in urls:
+            continue
+        urls.append(cand)
+        if len(urls) >= 3:
+            break
+    for url in urls:
+        ok, msg = _media_reachable(url, timeout=timeout, validate_body=True)
+        if not ok:
+            continue
+        return StepResult(
+            "play", True, detail=f"detail 直链验证通过（{msg}）",
+            sample={"play_mode": "detail_direct", "url": url,
+                    "media_direct": True, "verified": "body"},
+        )
+    return None
+
+
+_HOME_DIAG_KEYS = ("pdfa", "解析", "class", "Error", "error", "失败", "denied", "403",
+                   "404", "timeout", "超时", "undefined", "null", "select", "规则")
+
+
+def _home_diag(stderr_text: str, home_raw: str) -> str:
+    """从驱动 stderr + home 原始返回中压出可读诊断，供 probe_errors.home_diag 使用。"""
+    parts: list[str] = []
+    for line in (stderr_text or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if any(k in line for k in _HOME_DIAG_KEYS):
+            parts.append(re.sub(r"\s+", " ", line)[:160])
+    # 只保留最后 4 条特征行，避免把整段驱动日志灌进缓存
+    diag = " | ".join(parts[-4:])
+    raw = re.sub(r"\s+", " ", (home_raw or "")).strip()
+    if raw:
+        diag = f"{diag} | home_raw={raw[:160]}" if diag else f"home_raw={raw[:200]}"
+    return diag[:600]
+
+
 def _step_ok(rep: SiteReport, name: str) -> bool:
     return any(getattr(s, "name", "") == name and bool(getattr(s, "ok", False))
                for s in (getattr(rep, "steps", None) or []))
@@ -461,7 +524,8 @@ def _probe_dynamic(rep: SiteReport, site: SiteDef, runtime: str, timeout: float,
             rt = py_new()
         else:
             from ..runtimes.js_runtime import JsRuntime
-            rt = JsRuntime(site.api, site.key, site.ext, timeout=max(timeout, 60))
+            rt = JsRuntime(site.api, site.key, site.ext, timeout=max(timeout, 60),
+                           api_base=getattr(site, "api_base", "") or "")
     except Exception as e:  # noqa: BLE001
         rep.load_ms = int((time.monotonic() - t0) * 1000)
         rep.load_error = f"{type(e).__name__}: {e}"
@@ -735,7 +799,8 @@ def _probe_js(rep: SiteReport, site: SiteDef, rt, search_word: str, do_search: b
     from ..runtimes.js_runtime import JsRuntimeError
 
     do_search = bool(do_search and getattr(site, "searchable", None) != 0)
-    init_call = ("init", {"api": site.api, "siteKey": site.key, "ext": site.ext or ""})
+    init_call = ("init", {"api": site.api, "apiBase": getattr(site, "api_base", "") or "",
+                         "siteKey": site.key, "ext": site.ext or ""})
 
     def _transport_error(err: object) -> bool:
         text = str(err or "")
@@ -768,12 +833,25 @@ def _probe_js(rep: SiteReport, site: SiteDef, rt, search_word: str, do_search: b
 
     # ---- 批 1：init（只一次）+ home + homeVod ----
     r1 = batch([
-        ("init", {"api": site.api, "siteKey": site.key, "ext": site.ext or ""}),
+        ("init", {"api": site.api, "apiBase": getattr(site, "api_base", "") or "",
+                  "siteKey": site.key, "ext": site.ext or ""}),
         ("call", {"fn": "home", "args": [True]}),
         ("call", {"fn": "homeVod", "args": []}),
     ])
     if r1[0].get("err"):
         rep.load_error = f"init 失败: {r1[0]['err']}"
+        return rep
+    # drpy 新版驱动会 import ./drpy-core-lite.min.js；部分订阅源仓库根本没放这个文件，
+    # 初始化时 模板 为 null/undefined，随后 getMubans 抛错，home 只能返回 {"class":[]}。
+    # 这是“驱动依赖缺失”，不是站点内容失效。把 stderr 里的特征提升为 load_error，
+    # 避免缓存里只剩一句含糊的“class 为空”。
+    _stderr = ""
+    try:
+        _stderr = rt._stderr_text(1200) if hasattr(rt, "_stderr_text") else ""
+    except Exception:
+        _stderr = ""
+    if "getMubans" in _stderr or ("drpy-core-lite" in _stderr and "import fail" in _stderr):
+        rep.load_error = "驱动依赖缺失(drpy-core-lite): " + _stderr.replace("\n", " | ")[:600]
         return rep
     home_raw, video_raw = r1[1].get("raw") or "", r1[2].get("raw") or ""
     h = check_home(home_raw, video_raw, r1[1].get("err"), r1[2].get("err"),
@@ -786,6 +864,15 @@ def _probe_js(rep: SiteReport, site: SiteDef, rt, search_word: str, do_search: b
         doc = {**doc, "list": get_list(vdoc)}
     classes = doc.get("class") or []
     # 同上：list-only home 是可用形态，不再强制 h.ok=False。
+
+    # home 没出 class 时补诊断：drpy 驱动会把“选择器命中 0 条 / 规则抛错 / 首页被拦”
+    # 打到 stderr（如 pdfa解析.nav-list=>0）。只留特征行，便于区分改版/失效/真死。
+    if not h.ok or not classes:
+        try:
+            _tail = rt._stderr_text(1500) if hasattr(rt, "_stderr_text") else ""
+        except Exception:  # noqa: BLE001
+            _tail = ""
+        rep.home_diag = _home_diag(_tail, home_raw)
 
     # ---- 级 2：category（失败只降级，不中断） ----
     cat_items: list = []
@@ -871,6 +958,18 @@ def _probe_js(rep: SiteReport, site: SiteDef, rt, search_word: str, do_search: b
                     })
                     if ps.ok:
                         break
+                # play 没能证明可播（解析器无 url / 只有集数 id）时，回读 detail 里的直链兜底实测
+                if not ps.ok and not ps.skipped:
+                    fb = _detail_direct_play(det_js_raw, timeout)
+                    if fb is not None:
+                        rep.play_tried.append({
+                            "flag": "detail_direct", "url": (fb.sample or {}).get("url", "")[:140],
+                            "ep_raw": "", "ok": True, "msg": (fb.detail or "")[:80],
+                            "mode": "detail_direct",
+                            "resolved": (fb.sample or {}).get("url", "")[:140],
+                            "resolver_error": False,
+                        })
+                        ps = fb
                 rep.steps.append(ps)
                 rep.play_url = (ps.sample or {}).get("url", "") if ps.ok else ""
                 sample = ps.sample if isinstance(ps.sample, dict) else {}
@@ -896,7 +995,22 @@ def _probe_js(rep: SiteReport, site: SiteDef, rt, search_word: str, do_search: b
                     rep.steps.append(last)
                     search_step = True   # 标记已测，避免后面重复
             else:
-                rep.steps.append(StepResult("play", False, detail="detail 中无可播放集"))
+                # detail 里没有可调 play 的集数引用，但可能本身就有直链
+                fb = _detail_direct_play(det_js_raw, timeout)
+                if fb is not None:
+                    rep.play_tried.append({
+                        "flag": "detail_direct", "url": (fb.sample or {}).get("url", "")[:140],
+                        "ep_raw": "", "ok": True, "msg": (fb.detail or "")[:80],
+                        "mode": "detail_direct",
+                        "resolved": (fb.sample or {}).get("url", "")[:140],
+                        "resolver_error": False,
+                    })
+                    rep.steps.append(fb)
+                    rep.play_url = (fb.sample or {}).get("url", "")
+                    rep.play_mode = "detail_direct"
+                    rep.media_direct = True
+                else:
+                    rep.steps.append(StepResult("play", False, detail="detail 中无可播放集"))
         else:
             rep.steps.append(StepResult("play", False, skipped="detail 未通过"))
 

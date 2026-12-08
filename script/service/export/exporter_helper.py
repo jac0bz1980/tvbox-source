@@ -6,13 +6,19 @@ service/export/exporter_helper.py —— 各导出器共享的公共逻辑（消
 - load_demo_keywords / filter_by_demo_keywords：demo.txt关键词模糊筛选站点
 """
 import copy
+import hashlib
 import json
 import os
+import re
 from typing import Any, List, Set
+from urllib.parse import urlparse
 from script.config.config_loader import TEMPLATE_JSON
 from script.config.settings import AppSettings
 from script.model.export_task_model import ExportTaskItem
 from script.utils.log_helper import log_warn
+
+# WSL 形态路径 /mnt/e/xxx -> E:\xxx（缓存里的 js_path 可能是 WSL 下写进去的）
+_WSL_PATH_RE = re.compile(r"^/mnt/([a-zA-Z])/(.+)$")
 
 _template_cache: dict[tuple[str, int, int], dict] = {}
 
@@ -260,6 +266,8 @@ def load_export_tasks(export_json_path: str, config_dir: str) -> List[ExportTask
             only_4k=item.get("only_4k"),
             only_4k_label=item.get("only_4k_label"),
             Rename=False if item.get("Rename") is None else bool(item.get("Rename")),
+            CatVodJsSpider=(None if item.get("CatVodJsSpider") is None
+                            else bool(item.get("CatVodJsSpider"))),
         )
         if not task.FileName:
             continue
@@ -391,7 +399,9 @@ def apply_alias_and_tag(site_list: List[Any], alias_cfg: List[tuple[str, List[st
         return list(site_list)
     out = []
     for orig_site in site_list:
-        s = copy.deepcopy(orig_site)
+        # 浅拷贝足够：这里只改 name（标量字段），而 to_dict() 会丢弃 additional，
+        # deepcopy 整个 additional（4K/测速/诊断大字段）是纯浪费（8 个导出任务 × 全量站点）。
+        s = copy.copy(orig_site)
         orig_name = getattr(s, "name", "") or ""
         final_name = orig_name
         # 别名完全匹配（alias.txt 读不到时 alias_cfg 为空，这一步自然跳过 → 不改名）
@@ -407,3 +417,151 @@ def apply_alias_and_tag(site_list: List[Any], alias_cfg: List[tuple[str, List[st
         setattr(s, "name", final_name)
         out.append(s)
     return out
+
+
+def _path_of_additional(site_additional: dict, kind: str) -> str:
+    """从站点 additional 里取"已落盘文件路径"：kind=jar/js/py
+
+    探测阶段就写好了（jar_path / js_path(+js_cache) / py_path），导出阶段只读不算。
+    """
+    if kind == "jar":
+        p = str(site_additional.get("jar_path") or "")
+        if p:
+            return p
+        # 兼容旧缓存：jar 落盘路径早期只写在 jar_check.final_path 里
+        check = site_additional.get("jar_check") or {}
+        return str(check.get("final_path") or "") if isinstance(check, dict) else ""
+    if kind == "py":
+        return str(site_additional.get("py_path") or "")
+    if kind == "js":
+        return str(site_additional.get("js_path") or site_additional.get("js_cache") or "")
+    return ""
+
+
+def _local_abs(path: str) -> str:
+    """把 WSL 形态 (/mnt/e/...) 还原成 Windows 路径；其他原样返回。"""
+    p = str(path or "").strip()
+    m = _WSL_PATH_RE.match(p)
+    if m:
+        return f"{m.group(1).upper()}:\\" + m.group(2).replace("/", "\\")
+    return p
+
+
+def _rel_link(path: str, base_dir: str) -> str:
+    """绝对本地路径 → 相对 base_dir 的 posix 风格相对路径；文件不存在返回空串。"""
+    raw = str(path or "").strip()
+    if not raw:
+        return ""
+    # 先用原样路径探一次（WSL 下 /mnt/e/... 本来就是可用的），再把 /mnt/x/ 还原成 X:\ 重试
+    cand = [raw]
+    alt = _local_abs(raw)
+    if alt != raw:
+        cand.append(alt)
+    target = next((p for p in cand if os.path.isfile(p)), "")
+    if not target:
+        return ""
+    try:
+        rel = os.path.relpath(os.path.abspath(target), os.path.abspath(base_dir))
+    except ValueError:
+        return ""
+    return rel.replace(os.sep, "/")
+
+
+_MD5_CACHE: dict[tuple[str, int, float], str] = {}
+
+
+def _md5_of(path: str) -> str:
+    try:
+        st = os.stat(path)
+        key = (os.path.abspath(path), st.st_size, st.st_mtime)
+        hit = _MD5_CACHE.get(key)
+        if hit is not None:
+            return hit
+        h = hashlib.md5()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        digest = h.hexdigest()
+        _MD5_CACHE[key] = digest
+        return digest
+    except OSError:
+        return ""
+
+
+def _jar_fallback(jar_url: str, base_dir: str) -> str:
+    """旧缓存没有 jar_path 时，按文件名去 output/spider/jar 里认领已下载的 jar。"""
+    name = os.path.basename(urlparse(str(jar_url or "")).path)
+    if not name:
+        return ""
+    cand = os.path.join(os.path.dirname(os.path.abspath(base_dir)), "spider", "jar", name)
+    return cand if os.path.isfile(cand) else ""
+
+
+def _ext_link_map(site_additional: dict) -> dict:
+    """ext 附属文件 url -> 本地路径（探测阶段 probe_ext / jar_ext 落的账）。"""
+    mapping: dict[str, str] = {}
+    for key in ("probe_ext", "jar_ext"):
+        for it in (site_additional.get(key) or []):
+            if isinstance(it, dict) and it.get("url") and it.get("path"):
+                mapping[str(it["url"]).strip()] = str(it["path"])
+    return mapping
+
+
+def rewrite_to_local_path(site_list: List[Any], base_dir: str) -> tuple[List[Any], dict]:
+    """把 jar / api / ext 指向的网络地址改写成本地缓存的相对路径（相对 base_dir）。
+
+    - 时机：必须在改名（apply_alias_and_tag）之后调用，导出 JSON 里就是最终路径；
+    - 数据来源：探测阶段下载落盘时写入 additional 的 jar_path / js_path / py_path /
+      probe_ext[].path / jar_ext[].path，本地文件不存在则不改（保持原 URL，避免导出死链）；
+    - jar：整串替换（原值可能是 "url;md5;xxx"，md5 段保留在改写后的路径后面）；
+    - api：仅 js / py 脚本源的 api 是文件，其它（cms/t4 接口）不动；
+    - ext：按 ext 里出现的链接逐个替换，未命中的片段原样保留。
+    返回 (新列表, 计数)；浅拷贝站点对象，不改动原始 model。
+    """
+    stat = {"jar": 0, "api": 0, "ext": 0}
+    out: List[Any] = []
+    for orig in site_list:
+        add = getattr(orig, "additional", None) or {}
+        s = copy.copy(orig)
+        # ---- jar ----
+        jar_val = str(getattr(s, "jar", "") or "")
+        if jar_val:
+            url_part, sep, tail = jar_val.partition(";md5;")
+            rel = _rel_link(_path_of_additional(add, "jar"), base_dir)
+            if not rel:
+                fb = _jar_fallback(url_part, base_dir)
+                # 带 ;md5; 的 jar 必须校验一致，避免把同名不同域的旧文件指过去
+                if fb and (not sep or not tail or _md5_of(fb) == tail.strip().lower()):
+                    rel = _rel_link(fb, base_dir)
+            if rel:
+                setattr(s, "jar", f"{rel}{sep}{tail}" if sep else rel)
+                stat["jar"] += 1
+        # ---- api（只处理 js / py 脚本源）----
+        api_val = str(getattr(s, "api", "") or "")
+        if api_val:
+            kind = str(add.get("probe_kind") or "")
+            if kind not in ("js", "py"):
+                low = api_val.lower()
+                kind = "js" if ".js" in low else ("py" if ".py" in low else "")
+            if kind in ("js", "py"):
+                rel = _rel_link(_path_of_additional(add, kind), base_dir)
+                if rel:
+                    setattr(s, "api", rel)
+                    stat["api"] += 1
+        # ---- ext（附属规则/配置文件）----
+        ext_val = getattr(s, "ext", None)
+        if isinstance(ext_val, str) and ext_val.strip():
+            mapping = _ext_link_map(add)
+            new_ext = ext_val
+            hit = 0
+            for url, path in mapping.items():
+                if url and url in new_ext:
+                    rel = _rel_link(path, base_dir)
+                    if rel:
+                        new_ext = new_ext.replace(url, rel)
+                        hit += 1
+            if hit:
+                setattr(s, "ext", new_ext)
+                stat["ext"] += 1
+        out.append(s)
+    return out, stat

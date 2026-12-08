@@ -151,9 +151,14 @@ class T4Probe(BaseProbe):
             "Connection": "close",
         }
         last_err: Optional[Exception] = None
+        try:
+            from script.utils.http_client import get_thread_session
+            sess = get_thread_session()
+        except Exception:  # noqa: BLE001
+            sess = requests
         for i in range(max(1, attempts)):
             try:
-                resp = requests.get(url, headers=headers,
+                resp = sess.get(url, headers=headers,
                                     timeout=(self.connect_timeout, self.timeout),
                                     verify=False, stream=True, allow_redirects=True)
                 ctype = (resp.headers.get("content-type") or "").lower()

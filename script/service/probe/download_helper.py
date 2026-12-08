@@ -98,6 +98,15 @@ def _bump(key: str) -> None:
         _stats[key] = _stats.get(key, 0) + 1
 
 
+def _session():
+    """线程本地复用 session（keep-alive）：一轮里同一 host 会被下载几十次，握手不该重复。"""
+    try:
+        from script.utils.http_client import get_thread_session
+        return get_thread_session(pool_size=12)
+    except Exception:  # noqa: BLE001
+        return requests
+
+
 # ---------------------------------------------------------------- 并发控制
 
 def _semaphore(host: str) -> threading.Semaphore:
@@ -211,7 +220,7 @@ def fetch_bytes(
                 target = url if attempt == 0 else _apply_proxy(url)
                 try:
                     _bump("req")
-                    resp = requests.get(target, timeout=timeout, headers=hdr)
+                    resp = _session().get(target, timeout=timeout, headers=hdr)
                     last_status = resp.status_code
                     if resp.status_code == 404:
                         mark_404(url)

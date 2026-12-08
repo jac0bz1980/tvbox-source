@@ -278,7 +278,11 @@ def sniff_media_url(page_url: str, timeout: float = 8.0, referer: str = "",
     if _is_private_host(page_url):
         return ""
 
-    session = requests.Session()
+    try:
+        from script.utils.http_client import get_thread_session
+        session = get_thread_session()
+    except Exception:  # noqa: BLE001
+        session = requests.Session()
     visited, queue, best, best_rank = set(), [(page_url, referer)], "", 0
     for hop in range(2):
         if hop >= len(queue):

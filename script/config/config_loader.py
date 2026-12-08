@@ -24,7 +24,7 @@ ALIAS_TXT = os.path.join(CONFIG_DIR, "alias.txt")
 # 内置默认常量（对应原 config_loader.py 常量）
 MAX_RECURSION_DEPTH = 10
 SPIDER_CHECK_TIMEOUT = 8
-DOMAIN_PING_TIMEOUT_DEFAULT = 3
+DOMAIN_PING_TIMEOUT_DEFAULT = 4
 CMS_API_TIMEOUT_DEFAULT = 10
 PARSE_TEST_TIMEOUT_DEFAULT = 6
 LIVE_CHECK_TIMEOUT_DEFAULT = 5
@@ -98,10 +98,15 @@ def load_app_settings() -> AppSettings:
     script_probe_enable_py = cfg.getboolean(sec_sp, "enable_py", fallback=True)
     script_probe_enable_js = cfg.getboolean(sec_sp, "enable_js", fallback=False)
     script_probe_enable_jar = cfg.getboolean(sec_sp, "enable_jar", fallback=True)
+    script_probe_batch_size = cfg.getint(sec_sp, "batch_size", fallback=6)
+    script_probe_batch_concurrency = cfg.getint(sec_sp, "batch_concurrency", fallback=0)
     thread_pool = cfg.getint(sec_sp, "thread_pool", fallback=4)
     # 下载限流 / 镜像（GitHub raw 503 "Backend.max_conn reached" 相关）
     download_host_limit = cfg.getint(sec_sp, "download_host_limit", fallback=2)
     script_probe_github_proxy = cfg.get(sec_sp, "github_proxy", fallback="").strip()
+    # drpy2 主地址（如 tvbox.catvod.com）被上游换成 m3u8/HTML 时，用这份备用驱动替代；
+    # 留空=不启用，站点 ext 规则不变，只在驱动本体失效时生效。
+    script_probe_drpy2_fallback = cfg.get(sec_sp, "drpy2_fallback", fallback="").strip()
     # -------- [probe] 解析器/直播源探测（HTTP 可达性） --------
     sec_probe = "probe"
     parse_test_timeout = cfg.getint(sec_probe, "parse_timeout", fallback=PARSE_TEST_TIMEOUT_DEFAULT)
@@ -110,6 +115,7 @@ def load_app_settings() -> AppSettings:
     parse_keep_unverified = cfg.getboolean(sec_probe, "parse_keep_unverified", fallback=True)
     parse_strict = cfg.getboolean(sec_probe, "parse_strict", fallback=False)
     parse_samples_file = cfg.get(sec_probe, "parse_samples_file", fallback="").strip()
+    parse_samples_autorefresh = cfg.getboolean(sec_probe, "parse_samples_autorefresh", fallback=True)
     live_check_timeout = cfg.getint(sec_probe, "live_timeout", fallback=LIVE_CHECK_TIMEOUT_DEFAULT)
     live_thread_pool = cfg.getint(sec_probe, "live_thread_pool", fallback=LIVE_THREAD_POOL_DEFAULT)
     live_deep = cfg.getboolean(sec_probe, "live_deep", fallback=True)
@@ -117,10 +123,14 @@ def load_app_settings() -> AppSettings:
     live_deep_timeout = cfg.getint(sec_probe, "live_deep_timeout", fallback=6)
     live_deep_max_bytes = cfg.getint(sec_probe, "live_deep_max_bytes", fallback=524288)
     csp_thread_pool = cfg.getint(sec_probe, "csp_thread_pool", fallback=CSP_THREAD_POOL_DEFAULT)
+    csp_timeout = cfg.getint(sec_probe, "csp_timeout", fallback=DOMAIN_PING_TIMEOUT_DEFAULT)
     browser_sniff = cfg.getboolean(sec_probe, "browser_sniff", fallback=False)
     browser_sniff_workers = cfg.getint(sec_probe, "browser_sniff_workers", fallback=1)
     browser_sniff_timeout = cfg.getint(sec_probe, "browser_sniff_timeout", fallback=15)
-    browser_channel = cfg.get(sec_probe, "browser_channel", fallback="auto").strip().lower() or "auto"
+    browser_channel = (
+        os.environ.get("TVBOX_BROWSER_CHANNEL")
+        or cfg.get(sec_probe, "browser_channel", fallback="chrome")
+    ).strip().lower() or "chrome"
     # 视频播放测速总开关已从 [cms] 迁到 [probe]（旧位置保留兼容读取）
     open_speed_test = cfg.getboolean(
         sec_probe, "open_speed_test",
@@ -181,6 +191,7 @@ def load_app_settings() -> AppSettings:
     # -------- [other] 其他开关 --------
     sec_other = "other"
     alias_add_type_suffix = cfg.getboolean(sec_other, "alias_add_type_suffix", fallback=True)
+    rewrite_local_path = cfg.getboolean(sec_other, "rewrite_local_path", fallback=False)
     av_category_raw = cfg.get(sec_other, "av_category_keywords", fallback="").strip()
     av_category_keywords = [x.strip() for x in av_category_raw.replace("，", ",").split(",") if x.strip()]
     # -------- 读取黑名单 --------
@@ -201,7 +212,7 @@ def load_app_settings() -> AppSettings:
         open_github_source=open_github_source,
         enable_source_cache=enable_source_cache,
         source_cache_ttl_hours=source_cache_ttl_hours,
-        DOMAIN_PING_TIMEOUT=DOMAIN_PING_TIMEOUT_DEFAULT,
+        DOMAIN_PING_TIMEOUT=csp_timeout,
         CMS_API_TIMEOUT=cms_api_timeout,
         FFPROBE_RUN_TIMEOUT=ffprobe_run_timeout,
         PARSE_TEST_TIMEOUT=parse_test_timeout,
@@ -211,6 +222,7 @@ def load_app_settings() -> AppSettings:
         parse_keep_unverified=parse_keep_unverified,
         parse_strict=parse_strict,
         parse_samples_file=parse_samples_file,
+        parse_samples_autorefresh=parse_samples_autorefresh,
         browser_sniff=browser_sniff,
         browser_sniff_workers=browser_sniff_workers,
         browser_sniff_timeout=browser_sniff_timeout,
@@ -277,9 +289,13 @@ def load_app_settings() -> AppSettings:
         script_probe_enable_py=script_probe_enable_py,
         script_probe_enable_js=script_probe_enable_js,
         script_probe_enable_jar=script_probe_enable_jar,
+        script_probe_batch_size=script_probe_batch_size,
+        script_probe_batch_concurrency=script_probe_batch_concurrency,
         script_probe_github_proxy=script_probe_github_proxy,
+        script_probe_drpy2_fallback=script_probe_drpy2_fallback,
         download_host_limit=download_host_limit,
         alias_add_type_suffix=alias_add_type_suffix,
+        rewrite_local_path=rewrite_local_path,
         av_category_keywords=av_category_keywords,
     )
     return settings

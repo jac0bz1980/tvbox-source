@@ -1,8 +1,8 @@
 # Docker 部署（tvbox-source）
 
-镜像里已经带好四样东西：**Python 3.12 + Node 22（js 源探测用）+ ffmpeg/ffprobe（测速用）+ Playwright Chromium（无头浏览器嗅探）**，开箱即用，不需要在宿主机装任何运行时。镜像因此会比纯 Python 版本大一些；不需要浏览器嗅探时可在 `config/config.ini` 设 `browser_sniff=false`，但镜像里仍会保留 Chromium。
+镜像里已经带好四样东西：**Python 3.12 + Node 22（js 源探测用）+ ffmpeg/ffprobe（测速用）+ 无头浏览器（amd64 为 Google Chrome，arm64 为 Playwright Chromium）**，开箱即用，不需要在宿主机装任何运行时。镜像因此会比纯 Python 版本大一些；不需要浏览器嗅探时可在 `config/config.ini` 设 `browser_sniff=false`，但镜像里仍会保留浏览器。
 
-limit（性能受限）专用 compose 也带 Chromium（`INSTALL_PLAYWRIGHT=1`），否则 `browser_sniff=true` 没有实际能力，依赖 JS/播放页嗅探的站点会少一批。浏览器只开 1 个 worker，并给容器 `shm_size=1gb`，避免 Chromium 因默认 64MB 共享内存崩溃。
+limit（性能受限）专用 compose 也带浏览器（`INSTALL_PLAYWRIGHT=1`，amd64 装 Chrome、arm64 装 Chromium），否则 `browser_sniff=true` 没有实际能力，依赖 JS/播放页嗅探的站点会少一批。浏览器只开 1 个 worker，并给容器 `shm_size=1gb`，避免浏览器因默认 64MB 共享内存崩溃。
 
 ## 一、最快的方式
 
@@ -27,7 +27,7 @@ docker compose -f docker-compose.limit.yml logs -f
 
 - 限制容器为 3 核、4GB 内存（6GB 虚拟机还给其他应用留 2GB），避免整机 OOM；
 - 通过 `TVBOX_CONFIG_INI=/app/config/config.limit.ini` 使用低配准确率配置，不影响本机 `config.ini`；
-- 安装 Chromium，但只开 1 个浏览器 worker，并给 `/dev/shm` 1GB；
+- 安装无头浏览器（amd64 为 Chrome，arm64 为 Chromium），但只开 1 个浏览器 worker，并给 `/dev/shm` 1GB；
 - 降低并发、加长超时：脚本 2 并发/60 秒且超时源再用 90 秒复测、解析 2 并发/12 秒、直播 2 并发/10 秒、测速 1 个 ffprobe/30 秒、4K 1 并发/75 秒单站/2400 秒阶段、测速与 4K 串行；
 - 设置 `MALLOC_ARENA_MAX=2`、`OMP_NUM_THREADS=1` 等变量，避免每个 worker 内部再开线程抢 CPU。
 
@@ -37,9 +37,9 @@ docker compose -f docker-compose.limit.yml logs -f
 
 CPU/内存不会直接改变站点内容，但会让探测在“超时/失败”这一层被误判：
 
-- 容器没装 Chromium 却保持 `browser_sniff=true`，依赖 JS/播放页嗅探的站点拿不到直链，测速和导出都会少；
-- 3 核共享机上仍按本机开 4+4+3 个并发，Python/Node/ffprobe/Chromium 互相抢 CPU，原本 8 秒能返回的接口拖到 10 秒以上，被按 `parse_timeout/live_timeout/api_timeout/script_timeout` 判死；
-- 旧配置把 6GB 虚拟机直接给容器 6GB 上限，其他应用一占内存就触发整机 OOM，Python/Chromium 被杀，表现为某一段站点突然消失；
+- 容器没装浏览器却保持 `browser_sniff=true`，依赖 JS/播放页嗅探的站点拿不到直链，测速和导出都会少；
+- 3 核共享机上仍按本机开 4+4+3 个并发，Python/Node/ffprobe/Chrome 互相抢 CPU，原本 8 秒能返回的接口拖到 10 秒以上，被按 `parse_timeout/live_timeout/api_timeout/script_timeout` 判死；
+- 旧配置把 6GB 虚拟机直接给容器 6GB 上限，其他应用一占内存就触发整机 OOM，Python/Chrome 被杀，表现为某一段站点突然消失；
 - Docker 默认 DNS 与宿主机不同，部分域名解析慢或失败，也会表现为“本机能通、容器不能通”；
 - 测速与 4K 并行、T4 与脚本并行时，CPU 排队会让两边都更容易超时。
 
@@ -50,7 +50,7 @@ CPU/内存不会直接改变站点内容，但会让探测在“超时/失败”
 
 ### ARM64（linux/arm64）部署
 
-Dockerfile 本身是架构无关的：Python 3.12 slim、Node 22 slim、ffmpeg、Playwright Chromium 都从官方多架构镜像/软件源安装，同一份 Dockerfile 可直接构建 `linux/amd64` 和 `linux/arm64`。ARM64 机器（群晖 64 位、树莓派 64 位、Oracle ARM 等）有三种用法：
+Dockerfile 本身是架构无关的：Python 3.12 slim、Node 22 slim、ffmpeg 都从官方多架构镜像/软件源安装；浏览器 amd64 装 Google Chrome、arm64 装 Playwright Chromium，同一份 Dockerfile 可直接构建 `linux/amd64` 和 `linux/arm64`。ARM64 机器（群晖 64 位、树莓派 64 位、Oracle ARM 等）有三种用法：
 
 ```bash
 # 1) ARM64 宿主机原生构建（推荐）
@@ -152,7 +152,7 @@ docker compose -f docker-compose.deploy.yml logs -f
 
 - 定时：每周一 `02:00`（Asia/Shanghai），对应 UTC 周日 `18:00`。
 - 手动：Actions 页面选择 `Refresh parser samples` → `Run workflow`。
-- 执行 `python -m script.tools.refresh_parse_samples --write`，需要 Playwright Chromium；runner 会自动安装并复用 Actions 缓存。
+- 执行 `python -m script.tools.refresh_parse_samples --write`，需要 Playwright Chrome（amd64）或 Chromium（arm64）；runner 会自动安装并复用 Actions 缓存。
 - 只有 `config/parse_samples.json` 有变化时才提交，commit message 为 `chore: refresh parse samples [skip ci]`；运行日志作为 artifact 保留 14 天。
 - 权限需要 `contents: write`；目标分支有保护规则时，要允许 GitHub Actions 推送。
 - 工具只会采用“页面能嗅探到媒体，且媒体真实可读”的样本；浏览器不可用时退出码 2，不会写文件。
@@ -168,7 +168,7 @@ docker compose -f docker-compose.deploy.yml logs -f
 - 产物：每轮先清空 `output/tvbox`、`output/moontv`，运行成功后把这两个目录和 `output/spider/py`、`output/spider/js`、`output/spider/jar`（不含各自的 `cache/`）提交回仓库；同时上传 artifact 和运行日志，artifact 默认保留 14 天。
 - 提交：使用 `github-actions[bot]` 身份，commit message 为 `chore: refresh tvbox/moontv/spider outputs [skip ci]`；如果没有变化则不提交。运行失败时不提交，仓库保留上一版。
 - 权限：workflow 需要 `contents: write`；如果目标分支开了保护规则，需要允许 GitHub Actions 推送，否则提交会失败。
-- 缓存：`output/cache` 和 `output/spider/*/cache` 通过 `actions/cache` 跨轮恢复，避免每轮都全量重爬；Playwright Chromium 也按依赖文件哈希缓存；缓存不提交回仓库。
+- 缓存：`output/cache` 和 `output/spider/*/cache` 通过 `actions/cache` 跨轮恢复，避免每轮都全量重爬；Playwright Chrome/Chromium 也按依赖文件哈希缓存；缓存不提交回仓库。
 - 配置：直接使用仓库里的 `config/`，改配置就是改仓库文件后提交。
 
 注意：
@@ -235,7 +235,7 @@ docker compose exec tvbox-source ls -la /app/config
 
 ### 刷新解析器官方样本
 
-`config/parse_samples.json` 是腾讯/爱奇艺/优酷/芒果/B站的固定播放页样本；平台换页后旧样本会失效，解析器只能停在 `unverified`。镜像内有 Chromium，可以直接在容器里刷新：
+`config/parse_samples.json` 是腾讯/爱奇艺/优酷/芒果/B站的固定播放页样本；平台换页后旧样本会失效，解析器只能停在 `unverified`。镜像内有 Chrome（amd64）/Chromium（arm64），可以直接在容器里刷新：
 
 ```bash
 # 建议用独立的一次性容器，避免与正在运行的 schedule 主进程抢浏览器
@@ -288,8 +288,9 @@ docker compose exec tvbox-source ls output/tvbox
 | `t4_thread_pool` | 4 | T4 remote/direct 独立并发，不再共用视频测速线程 |
 | `video_sample_limit` | 0 | 0=全部测速；设 N 只测优先级最高的 N 个站，其余标 skipped |
 | `video_max_attempts` | 2 | 单站最多试几条播放线路；首条 403/超时自动换下一条 |
-| `browser_sniff` / `browser_sniff_workers` | true / 3 | Chromium 兜底开关与工作线程数；性能受限环境用 1 个 worker |
+| `browser_sniff` / `browser_sniff_workers` | true / 3 | 浏览器兜底开关与工作线程数；性能受限环境用 1 个 worker；amd64 默认 Chrome，arm64 用 `TVBOX_BROWSER_CHANNEL=chromium` |
 | `parse_timeout` / `parse_thread_pool` | 8 / 10 | 解析器读超时与总并发；`parse_type0_workers` 是 type=0 浏览器嗅探独立并发，必须小于等于 `browser_sniff_workers` |
+| `spider_probe.batch_size` | 6 | 一个子进程打包几个 py/js 源；Windows/容器 spawn+导入约 0.5s/次，6 可省约四成启动时间，1=旧行为 |
 | `live_timeout` / `live_thread_pool` | 6 / 6 | 直播源入口读超时与并发 |
 | `live_deep` / `live_deep_samples` | true / 3 | 直播深测活开关与每组抽测频道数；开启后只有至少一条频道媒体可读才记 `ok` |
 | `live_deep_timeout` / `live_deep_max_bytes` | 6 / 524288 | 深测媒体读超时与播放列表最大读取字节 |

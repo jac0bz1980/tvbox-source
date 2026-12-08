@@ -21,6 +21,9 @@ services:
     environment:
       TZ: Asia/Shanghai
       PYTHONUNBUFFERED: "1"
+      # arm64 没有官方 Google Chrome 包，镜像内装的是 Chromium；
+      # 显式覆盖 config.ini 的 browser_channel=chrome，避免浏览器不可用。
+      TVBOX_BROWSER_CHANNEL: chromium
 
     volumes:
       - ./config:/app/config
@@ -31,7 +34,7 @@ services:
     ports:
       - "8000:8000"
 
-    # Chromium 默认 64MB /dev/shm 容易崩，浏览器嗅探开启时给 1GB
+    # Chrome/Chromium 默认 64MB /dev/shm 容易崩，浏览器嗅探开启时给 1GB
     shm_size: 1gb
 
     stop_grace_period: 30s

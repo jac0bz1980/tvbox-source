@@ -19,12 +19,44 @@ from script.service.export.exporter_helper import (
     apply_alias_and_tag,
     apply_normal_categories,
     filter_by_video_quality,
+    rewrite_to_local_path,
 )
 from script.utils import merge_template_array
-from script.utils.log_helper import log_debug, log_error, log_info
+from script.utils.log_helper import log_debug, log_error, log_info, log_warn
 from script.model.extra_model import ads_item_list_to_str, flags_item_list_to_str
 from script.model.site_model import CspSite, CmsSite
 from script.model.export_task_model import ExportTaskItem
+from script.service.probe import js_flavor
+
+
+def _parse_rank(item) -> float:
+    """导出时的解析器优先级（与 ParseProbe.run 的排序口径保持一致）。
+
+    alive < verified_single < gated_login < unverified < gated_key < blocked。
+    gated_login 提前是因为客户端带 Cookie/登录态仍可能可用；gated_key 要靠上游
+    换 key，本轮基本不可用，放在未验证之后。
+    """
+    add = getattr(item, "additional", None) or {}
+    if not isinstance(add, dict):
+        add = {}
+    status = str(add.get("parse_status") or "")
+    reason = str(add.get("parse_error") or "")
+    if status == "gated":
+        return 1.5 if reason == "gated_login" else 3.5
+    if status == "unverified" and reason == "region_blocked":
+        # 跨轮确认"这台机器在该平台打不开"：保留但排在普通 unverified 之后，
+        # 避免 parses_num 截断时把还没测明白的解析器先切掉。
+        return 2.6
+    return {"alive": 0.0, "verified_single": 1.0, "unverified": 2.0,
+            "blocked": 4.0}.get(status, 5.0)
+
+
+def _sort_parses_by_probe(parses):
+    """按探测状态稳定排序，保证 parses_num 截断时先切掉最没价值的解析器。"""
+    try:
+        return sorted(list(parses or []), key=_parse_rank)
+    except Exception:
+        return list(parses or [])
 
 
 def _probe_kind_of(site) -> str:
@@ -97,6 +129,68 @@ def filter_by_probe_level(csp_list: List[CspSite], min_probe_level: int,
     return out
 
 
+# js 驱动类型判定按文件路径缓存：同一驱动被上百站点共用，逐站读文件没必要
+_FLAVOR_CACHE: Dict[str, dict] = {}
+
+
+def _flavor_of(site) -> dict:
+    add = getattr(site, "additional", None) or {}
+    # 只认新版标记（带 syntax）：老缓存里只有 flavor，缺类型判定，必须重判
+    if add.get("probe_js_flavor") and add.get("probe_js_syntax"):
+        flavor = js_flavor.normalize_flavor(add.get("probe_js_flavor"))
+        spider = add.get("probe_catvod_js_spider")
+        if spider is None:
+            spider = {"catvod_abi": True, "drpy": False}.get(flavor)
+        return {
+            "flavor": flavor,
+            "variant": add.get("probe_js_variant", ""),
+            "syntax": add.get("probe_js_syntax", ""),
+            "catvod_js_spider": spider,
+            "compat": flavor,
+        }
+    path = add.get("js_path") or add.get("js_cache") or ""
+    if path and path in _FLAVOR_CACHE:
+        return _FLAVOR_CACHE[path]
+    got = js_flavor.classify_site(site)
+    if path:
+        _FLAVOR_CACHE[path] = got
+    return got
+
+
+def filter_by_catvod_js_spider(csp_list: List[CspSite], only_compat: bool = True) -> List[CspSite]:
+    """按 js 爬虫类型过滤：catvod ABI spider 与 drpy 两类。
+
+    - only_compat=True（默认）：js 源里只留 catvod ABI spider（`catvod_js_spider=True`）；
+      drpy 模板源（经典版与 ESM 版都算）全部剔除；
+      判不出类型（None）的放行并单独计数——宁可多留，也不因判不出就删站。
+    - only_compat=False：js 源全部放行（全量/调试档）。
+    非 js 源（py/jar/cms/t4/live/parse）不受影响。
+    """
+    if not only_compat:
+        return list(csp_list)
+    out: List[CspSite] = []
+    dropped_drpy = kept_catvod = kept_unknown = 0
+    for site in csp_list:
+        if _probe_kind_of(site) != "js":
+            out.append(site)
+            continue
+        got = _flavor_of(site)
+        spider = got.get("catvod_js_spider")
+        if spider is False:
+            dropped_drpy += 1
+            log_debug(f"导出剔除（drpy 模板源）key={site.key} name={site.name} "
+                      f"variant={got.get('variant')} syntax={got.get('syntax')}")
+            continue
+        out.append(site)
+        if spider is None:
+            kept_unknown += 1
+        else:
+            kept_catvod += 1
+    log_info(f"CatVodJsSpider=true 过滤：剔除 drpy {dropped_drpy}，"
+             f"保留 catvod ABI {kept_catvod}，类型未知放行 {kept_unknown}")
+    return out
+
+
 class TvBoxExporter(BaseExporter):
     def export(self, data: Dict[str, Any], output_dir: str) -> None:
         """
@@ -116,7 +210,7 @@ class TvBoxExporter(BaseExporter):
 
         raw_csp: List[CspSite] = data.get("csp", [])
         raw_cms: List[CmsSite] = data.get("cms", [])
-        raw_parses = data.get("parses", [])
+        raw_parses = _sort_parses_by_probe(data.get("parses", []))
         raw_lives = data.get("lives", [])
         raw_ads = data.get("ads", [])
         raw_rules = data.get("rules", [])
@@ -129,6 +223,8 @@ class TvBoxExporter(BaseExporter):
         av_keywords = setting.get("av_category_keywords") or None
         # [other] alias_add_type_suffix：改名时是否追加 [jar]/[py]/... 类型后缀
         add_suffix = bool(setting.get("alias_add_type_suffix", True))
+        # [other] rewrite_local_path：改名后是否把 jar/api/ext 改成本地缓存相对路径
+        rewrite_local = bool(setting.get("rewrite_local_path", False))
         if alias_config:
             log_info(f"TvBoxExporter:加载alias别名配置，共{len(alias_config)}条别名规则，"
                      f"类型后缀={'开' if add_suffix else '关'}")
@@ -182,6 +278,16 @@ class TvBoxExporter(BaseExporter):
                     f"cms {cms_before}->{len(work_cms)}（剔除 {cms_before - len(work_cms)}）"
                 )
 
+            # ④″ 爬虫类型分级：默认只导出 catvod ABI spider（剔除 drpy 模板源）；
+            #     CatVodJsSpider=false 时导出全部 js 源
+            only_catvod = True if task.CatVodJsSpider is None else bool(task.CatVodJsSpider)
+            if only_catvod:
+                before = len(work_csp)
+                work_csp = filter_by_catvod_js_spider(work_csp, True)
+                if before != len(work_csp):
+                    log_info(f"任务[{task.FileName}] CatVodJsSpider=true 过滤："
+                             f"csp {before}->{len(work_csp)}（剔除 {before - len(work_csp)}）")
+
             # ④′ 第三层过滤：视频测速按速度阈值剔除；only_4k 只留实测 4K；only_4k_label 只留标记为 4K 但未实测达标的站
             if task.speed_min_kbps or task.only_4k or task.only_4k_label:
                 work_csp = filter_by_video_quality(
@@ -197,6 +303,14 @@ class TvBoxExporter(BaseExporter):
                     work_cms = apply_alias_and_tag(work_cms, alias_config, add_suffix)
             else:
                 log_info(f"任务[{task.FileName}] Rename=false：跳过别名替换与类型后缀")
+
+            # ⑤′ [other] rewrite_local_path：把 jar/api/ext 的网络地址改写成本地缓存相对路径
+            #    必须放在改名之后，导出 JSON 里才是最终路径；只改本轮真下载到本地的站点
+            if rewrite_local:
+                work_csp, stat = rewrite_to_local_path(work_csp, str(sub_dir))
+                if any(stat.values()):
+                    log_info(f"任务[{task.FileName}] 本地路径改写：jar {stat['jar']} / "
+                             f"api {stat['api']} / ext {stat['ext']} 个")
 
             # ⑥ cms剔除av站点（is_av=True：域名/文本命中），并给剩余正常站点补 categories
             #    —— 涉黄分类名从 categories 里剔掉，只写剩余正常分类名

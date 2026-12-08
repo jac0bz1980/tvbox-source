@@ -10,5 +10,5 @@ lxml>=5.0
 beautifulsoup4>=4.12
 # 部分 py 源直接 from pyquery import PyQuery（缺了会 ModuleNotFoundError）
 pyquery>=2.0
-# 无头浏览器嗅探（可选安装浏览器：python -m playwright install chromium）
+# 无头浏览器嗅探（可选安装浏览器：python -m playwright install chrome）
 playwright>=1.45.0

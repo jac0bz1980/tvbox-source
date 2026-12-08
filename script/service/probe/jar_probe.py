@@ -316,6 +316,8 @@ class JarProbe(BaseProbe):
             )
             if final:
                 rep["final_path"] = final
+                # 落盘即记账：导出阶段（[other] rewrite_local_path=true）据此把 jar 改成本地相对路径
+                item.additional["jar_path"] = final
             # 4) ext 附属文件（只给通过的站点下载；TTL 内同名文件复用）
             ext_files = asset_store.download_ext_files(
                 getattr(item, "ext", ""), JAR_EXT_ROOT, self.ext_suffixes,
@@ -413,7 +415,12 @@ class JarProbe(BaseProbe):
 
         st: Dict[str, int] = {}
         for x in result:
-            s = (getattr(x, "additional", {}) or {}).get("jar_status", "?")
+            extra = getattr(x, "additional", {}) or {}
+            s = extra.get("jar_status")
+            if not s:
+                # 没跑 jar 检测的站点（type != 3 / 非 csp 形式）单独记 not_jar，
+                # 旧口径一律落 "?" 会让人误以为"状态未知"，实际是"不适用"
+                s = "not_jar" if not self.is_jar_site(x) else "?"
             st[s] = st.get(s, 0) + 1
         log_info(f"[JarProbe] 完成：输入={total} 输出={len(result)} 状态={dict(sorted(st.items()))} "
                  f"结论缓存={len(self._result_cache)} 条")

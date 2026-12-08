@@ -1,0 +1,46 @@
+{
+  "_comment": "官方平台多候选池。刷新时用现有样本优先，失败才从这里补位；每平台最多 8 条，越靠前越新（本轮验证通过的排最前）。",
+  "_updated_at": "2026-12-05T21:57:05+08:00",
+  "_ok_count": {
+    "bilibili": 2
+  },
+  "bilibili": [
+    "https://www.bilibili.com/bangumi/play/ep323085",
+    "https://www.bilibili.com/video/BV1w3kszwEP1",
+    "https://www.bilibili.com/video/BV156kYzVEqB",
+    "https://www.bilibili.com/video/BV1BDkrzBE54",
+    "https://www.bilibili.com/video/BV1Wgk4zzEPZ",
+    "https://www.bilibili.com/video/BV1TgkkzREdx",
+    "https://www.bilibili.com/video/BV188kazcENK",
+    "https://www.bilibili.com/video/BV1Pz1DzUEe2"
+  ],
+  "qq": [
+    "https://v.qq.com/x/page/d4101mqtx51.html",
+    "https://v.qq.com/x/cover/mzc002006266llu/k4102kvn1m7.html",
+    "https://v.qq.com/x/cover/mzc00200twnytas/r4103cjz682.html",
+    "https://v.qq.com/x/cover/mzc00200320xf0c/k41035e2y07.html",
+    "https://v.qq.com/x/cover/ceusrubximxm0g8/g0023yhas9e.html"
+  ],
+  "qiyi": [
+    "https://www.iqiyi.com/v_1fl5vbynu54.html",
+    "https://www.iqiyi.com/v_1mzk5rt0raw.html",
+    "http://www.iqiyi.com/v_o9400y1y48.html",
+    "http://www.iqiyi.com/v_2er6tqhcr2s.html",
+    "https://m.iqiyi.com/v_1fl5vbynu54.html",
+    "http://www.iqiyi.com/v_1ewmjgivkm4.html",
+    "https://www.iqiyi.com/v_1exzr4rk36o.html"
+  ],
+  "youku": [
+    "https://v.youku.com/v_show/id_XNjU4MjI5MDIxMg==.html",
+    "https://v.youku.com/v_show/id_XNTIwNTM3MjUzNg==.html",
+    "https://v.youku.com/v_show/id_XNjQ4OTI5MzAwOA==.html",
+    "https://v.youku.com/v_show/id_XNjU2ODAzMDIxNg==.html",
+    "https://v.youku.com/video?vid=XNjU2ODAzMDIxNg==",
+    "https://v.youku.com/v_show/id_XNjU5NTkwOTc2OA==.html"
+  ],
+  "mgtv": [
+    "https://www.mgtv.com/b/492693/18377343.html",
+    "https://www.mgtv.com/b/817372/24769759.html",
+    "https://www.mgtv.com/b/841794/24769816.html"
+  ]
+}

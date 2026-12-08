@@ -53,10 +53,19 @@ class LiveProbe(BaseProbe):
         self.deep_samples = max(1, int(deep_samples))
         self.deep_timeout = max(1, int(deep_timeout))
         self.deep_max_bytes = max(4096, int(deep_max_bytes))
-        self.session = create_http_session(retries=0, pool_size=max(10, self.workers * 2))
+        # 线程本地 session：requests.Session 不是线程安全的，多 worker 共用同一个实例
+        # 会出现连接串用/池错乱，表现为偶发 unverified。与 cms/parse 探针口径对齐。
+        self._local = threading.local()
         self._cache: Dict[str, Dict[str, Any]] = {}
         self._cache_lock = threading.Lock()
         self._url_locks: Dict[str, threading.Lock] = {}
+
+    def _session(self):
+        sess = getattr(self._local, "session", None)
+        if sess is None:
+            sess = create_http_session(retries=0, pool_size=max(10, self.workers * 2))
+            self._local.session = sess
+        return sess
 
     def _url_lock(self, url: str) -> threading.Lock:
         with self._cache_lock:
@@ -122,7 +131,7 @@ class LiveProbe(BaseProbe):
             "application/vnd.apple.mpegurl, application/x-mpegURL, video/*, */*",
         )
         try:
-            resp = self.session.get(
+            resp = self._session().get(
                 url,
                 headers=hdrs,
                 timeout=(self.connect_timeout, timeout or self.deep_timeout),
@@ -439,7 +448,7 @@ class LiveProbe(BaseProbe):
 
             t0 = time.perf_counter()
             try:
-                resp = self.session.get(
+                resp = self._session().get(
                     probe_url,
                     headers={"User-Agent": ua} if ua else None,
                     timeout=(self.connect_timeout, self.live_check_timeout),
@@ -589,3 +598,4 @@ class LiveProbe(BaseProbe):
                  f"被拒={stats.get('blocked', 0)} 失效={stats.get('dead', 0)} "
                  f"非法={stats.get('invalid', 0)} 耗时={time.perf_counter() - t0:.1f}s")
         return out_list
+

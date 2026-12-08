@@ -66,6 +66,33 @@ def _parser_name(parser: ParseItem) -> str:
     return str(getattr(parser, "name", "") or getattr(parser, "url", "") or "parser")[:80]
 
 
+def declared_platform_parsers(parses: Iterable[ParseItem]) -> List[ParseItem]:
+    """从全量 parses 里挑出"声明了平台 flag 且可请求"的解析器，供官方页兜底解析。
+
+    为什么需要：confirmed（alive / verified_single）池里通常只有零星几个平台，
+    而 iqiyi / youku / mgtv / bilibili 的播放页必须靠 flag 匹配的解析器，
+    confirmed 里没有就永远只能记 unverified。这一层只回答"能不能解析出直链"，
+    不参与可用性评级。
+    """
+    out: List[ParseItem] = []
+    seen = set()
+    for p in (parses or []):
+        if not isinstance(p, ParseItem):
+            continue
+        if not _parser_flags(p):
+            continue
+        if _as_type(getattr(p, "type", 1)) == 0:
+            continue
+        if not normalize_url(getattr(p, "url", "") or ""):
+            continue
+        key = (str(getattr(p, "name", "") or ""), normalize_url(getattr(p, "url", "") or ""))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(p)
+    return out
+
+
 class OfficialParserResolver:
     """按官方平台 flag 选择 parses 解析器并解析播放页。"""
 
@@ -78,6 +105,9 @@ class OfficialParserResolver:
         self.browser = browser_sniffer
         self._lock = threading.RLock()
         self._parsers: List[ParseItem] = []
+        # 声明型解析器池：带 ext.flag（平台声明）但尚未通过 ParseProbe 验活。
+        # 只用于"官方页能不能解析出直链"这一件事，解析成功不升级为可用源（见 script_probe._mark）。
+        self._declared: List[ParseItem] = []
         self._cache: Dict[str, Dict[str, Any]] = {}
         self._local = threading.local()
         self.set_parsers(parsers or [])
@@ -85,13 +115,35 @@ class OfficialParserResolver:
     @property
     def available(self) -> bool:
         with self._lock:
-            return bool(self._parsers)
+            return bool(self._parsers or self._declared)
 
-    def set_parsers(self, parsers: Iterable[ParseItem]) -> None:
-        """替换解析器列表；清空缓存，避免旧解析器结论影响本轮。"""
+    def set_parsers(self, parsers: Iterable[ParseItem],
+                    declared: Optional[Iterable[ParseItem]] = None) -> None:
+        """替换解析器列表；清空缓存，避免旧解析器结论影响本轮。
+
+        declared 是"平台声明型"候选：官方平台源（iqiyi/youku/mgtv/bili）在
+        confirmed 池里通常一个都没有，不补这一层的话这些源永远停在 unverified。
+        """
+        confirmed = [p for p in (parsers or []) if isinstance(p, ParseItem)]
+        confirmed_ids = {id(p) for p in confirmed}
+        extra: List[ParseItem] = []
+        seen_urls = set()
+        for p in (declared or []):
+            if not isinstance(p, ParseItem) or id(p) in confirmed_ids:
+                continue
+            key = (str(getattr(p, "name", "") or ""), normalize_url(getattr(p, "url", "") or ""))
+            if key in seen_urls:
+                continue
+            seen_urls.add(key)
+            extra.append(p)
         with self._lock:
-            self._parsers = [p for p in (parsers or []) if isinstance(p, ParseItem)]
+            self._parsers = confirmed
+            self._declared = extra
             self._cache.clear()
+
+    def _is_confirmed(self, parser: ParseItem) -> bool:
+        with self._lock:
+            return any(parser is p for p in self._parsers)
 
     def platform_for(self, url: str) -> str:
         return platform_for_url(str(url or ""))
@@ -114,12 +166,29 @@ class OfficialParserResolver:
                 0 if _as_type(getattr(p, "type", 1)) != 0 else 1,
                 len(str(getattr(p, "url", "") or "")),
             ))
-            return out[:self.max_parsers]
+            # 声明型池排在 confirmed 之后：先试验过活的，再用"声明过该平台"的兜底
+            seen = {id(p) for p in out}
+            extra = []
+            for p in self._declared:
+                if id(p) in seen or platform not in _parser_flags(p):
+                    continue
+                if _as_type(getattr(p, "type", 1)) == 0:
+                    continue
+                if not normalize_url(getattr(p, "url", "")):
+                    continue
+                extra.append(p)
+            extra.sort(key=lambda p: len(str(getattr(p, "url", "") or "")))
+            return (out + extra)[:self.max_parsers]
 
     def _session(self) -> requests.Session:
         session = getattr(self._local, "session", None)
         if session is None:
-            session = requests.Session()
+            # 统一走 create_http_session：固定 UA/连接池/超时口径，且不复用外部裸 Session
+            try:
+                from script.utils.http_client import create_http_session
+                session = create_http_session(retries=0, pool_size=8)
+            except Exception:  # noqa: BLE001
+                session = requests.Session()
             self._local.session = session
         return session
 
@@ -206,7 +275,19 @@ class OfficialParserResolver:
                                      or ""), 4),
                 len(str(getattr(p, "url", "") or "")),
             ))
-            return out[:max(1, int(limit))]
+            limit_n = max(1, int(limit))
+            picked = out[:limit_n]
+            if len(picked) < limit_n:
+                seen = {id(p) for p in picked}
+                for p in self._declared:
+                    if len(picked) >= limit_n:
+                        break
+                    if id(p) in seen or _as_type(getattr(p, "type", 1)) == 0:
+                        continue
+                    if not normalize_url(getattr(p, "url", "")):
+                        continue
+                    picked.append(p)
+            return picked
 
     def resolve_generic(self, page_url: str, timeout: Optional[float] = None,
                         limit: int = 2) -> Dict[str, Any]:
@@ -245,6 +326,7 @@ class OfficialParserResolver:
                 result = {
                     "ok": True, "url": got["url"], "reason": got.get("reason", ""),
                     "platform": "generic", "parser": _parser_name(parser),
+                    "confirmed": self._is_confirmed(parser),
                     "tried": tried,
                 }
                 with self._lock:
@@ -320,6 +402,7 @@ class OfficialParserResolver:
                 result = {
                     "ok": True, "url": got["url"], "reason": got.get("reason", ""),
                     "platform": platform, "parser": _parser_name(parser),
+                    "confirmed": self._is_confirmed(parser),
                     "tried": tried,
                 }
                 with self._lock:

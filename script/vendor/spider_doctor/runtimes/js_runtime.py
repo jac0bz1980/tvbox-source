@@ -31,8 +31,10 @@ class JsRuntimeError(Exception):
 class JsRuntime:
     """js 源运行时：一个站点一个常驻 Node 进程。"""
 
-    def __init__(self, api: str, site_key: str, ext: str, timeout: float = 60.0):
+    def __init__(self, api: str, site_key: str, ext: str, timeout: float = 60.0,
+                 api_base: str = ""):
         self.api = api
+        self.api_base = api_base or ""
         self.site_key = site_key
         self.ext = ext or ""
         self.timeout = max(1.0, float(timeout))
@@ -213,7 +215,12 @@ class JsRuntime:
     # ---- 与 PyRuntime 同形的接口 ----
 
     def init(self, extend: str) -> None:
-        r = self._rpc("init", {"api": self.api, "siteKey": self.site_key, "ext": self.ext or extend})
+        r = self._rpc("init", {
+            "api": self.api,
+            "apiBase": self.api_base,
+            "siteKey": self.site_key,
+            "ext": self.ext or extend,
+        })
         if r.get("err"):
             raise JsRuntimeError(f"init 失败: {r['err']}")
 

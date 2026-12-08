@@ -44,6 +44,9 @@ class SiteDef:
     ext: str = ""
     jar: str = ""
     searchable: int | None = None
+    # 探测时 api 可能已被下载到本地缓存；相对 import（./drpy-core-lite.min.js）
+    # 必须按原始远程 URL 解析，不能按 cache 路径解析。
+    api_base: str = ""
 
     @property
     def kind(self) -> str:

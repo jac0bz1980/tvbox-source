@@ -10,6 +10,8 @@ services:
     environment:
       TZ: Asia/Shanghai
       PYTHONUNBUFFERED: "1"
+      # amd64 默认 Chrome；arm64 构建时装的是 Chromium，这里改成 chromium 即可
+      TVBOX_BROWSER_CHANNEL: ${TVBOX_BROWSER_CHANNEL:-chrome}
       # 没有 ffprobe 时可指向自定义路径（镜像内默认 /usr/bin/ffprobe）
       # FFPROBE_BIN: /usr/bin/ffprobe
       # js 运行时默认从 PATH 找 node（镜像内 /usr/local/bin/node）
@@ -34,7 +36,7 @@ services:
     ports:
       - "8000:8000"
 
-    # Chromium 默认 64MB /dev/shm 容易崩，浏览器嗅探开启时给 1GB
+    # Chrome/Chromium 默认 64MB /dev/shm 容易崩，浏览器嗅探开启时给 1GB
     shm_size: 1gb
 
     # 让 docker stop 的宽限时间足够回收 ffprobe 子进程

@@ -24,7 +24,7 @@ class AppSettings:
     enable_source_cache: bool = True  # 订阅源 last-good 原文缓存
     source_cache_ttl_hours: int = 168 # last-good 最长复用时长（小时）
     # ---------- 各类超时常量 ----------
-    DOMAIN_PING_TIMEOUT: int = 3
+    DOMAIN_PING_TIMEOUT: int = 4   # CSP/URL 连通性读超时（秒）：3s 会误杀首包慢的跨境/GitHub 源
     CMS_API_TIMEOUT: int = 10
     FFPROBE_RUN_TIMEOUT: int = 30
     PARSE_TEST_TIMEOUT: int = 6        # 解析器探测：读超时（秒），连接段内部再限 4s
@@ -34,6 +34,7 @@ class AppSettings:
     parse_keep_unverified: bool = True # 解析器无样本/无浏览器时保留为 unverified
     parse_strict: bool = False         # 只导出 alive（严格模式，默认关闭）
     parse_samples_file: str = ""       # 官方平台测活样本，默认 config/parse_samples.json
+    parse_samples_autorefresh: bool = True  # 样本过期/校验失效时，开跑前自动刷新（只刷有问题的平台）
     live_thread_pool: int = 4          # 直播源探测并发
     live_deep: bool = False            # 直播源深测活：抓播放列表并验证至少一条频道媒体
     live_deep_samples: int = 3         # 每个直播分组最多抽测几条频道
@@ -42,9 +43,9 @@ class AppSettings:
     csp_thread_pool: int = 4           # CSP 连通性探测并发（按唯一URL并行）
     # ---------- 无头浏览器嗅探 ----------
     browser_sniff: bool = False        # 正则嗅探失败时用 Playwright 兜底
-    browser_sniff_workers: int = 1     # 浏览器工作线程/Chromium 实例上限
+    browser_sniff_workers: int = 1     # 浏览器工作线程/Chrome 实例上限
     browser_sniff_timeout: int = 15    # 单页面浏览器嗅探超时（秒）
-    browser_channel: str = "auto"      # auto/chrome/msedge/chromium；auto 优先系统 Chrome，再 Edge，最后内置
+    browser_channel: str = "chrome"    # chrome/auto/msedge/chromium；默认强制系统 Chrome（H.264/AAC 可用）
     # ---------- 第三层：视频直链测速 / 4K 线路探测 ----------
     video_thread_pool: int = 2         # 视频测速并发（ffprobe 进程数）
     video_4k_parallel: bool = True     # 视频测速与 4K 目标不重叠时是否并行
@@ -109,10 +110,14 @@ class AppSettings:
     script_probe_enable_py: bool = True # 是否启用 py 运行时
     script_probe_enable_js: bool = False # 是否启用 js 运行时（需 Node>=18）
     script_probe_enable_jar: bool = True # 是否启用 jar 静态检测（zip/dex/类名三级结构校验）
+    script_probe_batch_size: int = 6    # 每个子进程打包几个源（1=每站一进程；Windows 上 spawn+import 约 519ms/次）
+    script_probe_batch_concurrency: int = 0  # 批量子进程并发（0=跟随 thread_pool）
     script_probe_github_proxy: str = ""  # 下载镜像前缀（仅 GitHub raw 重试时使用，空=关闭）
+    script_probe_drpy2_fallback: str = ""  # drpy2 主地址返回 m3u8/HTML 时的备用驱动 URL（空=关闭）
     download_host_limit: int = 2        # 同 host 并发上限（0=用 download_helper 内置默认）
     # ---------- [other] 其他开关 ----------
     alias_add_type_suffix: bool = True  # 改名时是否追加 [jar]/[py]/[js]/[t4]/[cms] 后缀
+    rewrite_local_path: bool = False    # 导出时是否把 jar/api/ext 改成本地缓存的相对路径
     av_category_keywords: List[str] = field(default_factory=list)  # 涉黄分类关键词
 
     # ---------- 兼容别名：FFMPEG_RUN_TIMEOUT 是旧名字，测速已换 ffprobe ----------
