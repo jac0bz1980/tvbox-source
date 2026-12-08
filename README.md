@@ -1,6 +1,6 @@
 # tvbox-source 用户使用说明
 
-本项目为个人自用使用AI编写的tvbox源定制工具。
+本项目为个人自用使用AI编写的tvbox源定制工具。本项目不带任何影视内容和订阅源，只是个定制工具。
 
 `tvbox-source` 是一个 TVBox 订阅源生成工具：从订阅地址或 GitHub 抓取站点，清洗去重后做连通性、真测活、视频测速和 4K 探测，最后按 `config/export.json` 生成 TVBox / MoonTV 可用的 JSON。
 
