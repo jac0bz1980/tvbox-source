@@ -27,7 +27,7 @@ from script.service.probe import download_helper
 from script.service.probe.probe_cache import ProbeCache
 from script.service.probe.sample_hub import get_hub
 from script.service.stage_budget import StageBudget
-from script.service.export import ExportManager, TvBoxExporter, MoonTvExporter, AvExporter
+from script.service.export import ExportManager, TvBoxExporter, MoonTvExporter
 from script.model.site_model import CspSite, CmsSite
 from script.model.live_model import LiveItem
 from script.model.parse_model import ParseItem
