@@ -4,9 +4,9 @@
 
 `tvbox-source` 是一个 TVBox 订阅源生成工具：从订阅地址或 GitHub 抓取站点，清洗去重后做连通性、真测活、视频测速和 4K 探测，最后按 `config/export.json` 生成 TVBox / MoonTV 可用的 JSON。
 
-> 当前版本基线（第三十八批）：js 源只分 `catvod_abi`（CatVod ABI spider）与 `drpy`（drpy2 模板源）两类；导出开关 `CatVodJsSpider` 默认 `true`，只导 catvod ABI 类型，`false` 导出全部 js。新增 `[other] rewrite_local_path`（默认 `false`）：开启后导出阶段在改名之后把 `jar`/`api`/`ext` 改写成本地缓存的相对路径。逐批改动见 `docs/`，索引在第 11 节。
+> 当前版本基线（第五十三批）：集合去重改为**内容身份**（csp = type+api+jar+ext，cms = 完整接口 URL，live/parse = 归一化 URL），同 key 不同源不再静默丢弃、导出时自动改名 `key#2`；`[other] rewrite_local_path` 支持 `false` / `relative` / `url` 三档（当前 `config.ini` 用 `relative`）；js 源只分 `catvod_abi`（CatVod ABI spider）与 `drpy`（drpy2 模板源）两类。逐批改动见 `docs/`，索引在第 11 节。
 >
-> 本文档已按当前源码逐节校对（2026-12-07）：命令行、工作流四阶段、输出文件、`export.json` 全部字段、代码结构、缓存与本地端口均与代码一致；如文档与 `config/config.ini` 注释冲突，以配置文件为准。
+> 本文档已按当前源码逐节校对（2026-12-11）：命令行、工作流四阶段、输出文件、`export.json` 全部字段、去重与 key 冲突、代码结构、缓存与本地端口均与代码一致；如文档与 `config/config.ini` 注释冲突，以配置文件为准。
 
 ## 1. 运行环境
 
@@ -115,7 +115,7 @@ python -m script.main --mode schedule --http --http-port 8000
 | 阶段 | 做什么 | 主要模块 |
 |---|---|---|
 | [1] 爬虫 | 读 `subscribe.txt` 拉订阅、可选走 GitHub 搜 CMS 接口；拆分出 `csp/cms/parses/lives/doh/rules/ads/flags`；拿不到原文时用 last-good 缓存兜底 | `service/crawler/*` |
-| [2] 过滤 | 黑名单、去重（按 key/api/jar 指纹）、站点分类 `siteclass.txt`；解析器另有一套黑名单 + 去重 | `service/filter/*` |
+| [2] 过滤 | 黑名单、按**内容身份**去重（见 4.1）、站点分类 `siteclass.txt`；解析器另有一套黑名单 + 去重 | `service/filter/*` |
 | [3] 探测测速 | 先并入探测缓存（本轮缺失的站沿用旧结果）；再按类型探测：CSP 连通 `UrlProbe`、jar 静态校验 `JarProbe`、CMS 接口 `CmsProbe`、脚本真测活 `ScriptProbe`（py/js）、解析器 `ParseProbe`、直播 `LiveProbe`、T4 `T4Probe`；然后视频直链测速 `VideoProbe`，最后 4K `FourKProbe` | `service/probe/*` |
 | [4] 导出 | `TvBoxExporter` 按 `export.json` 逐任务过滤/改名/改写路径并写 `output/tvbox/*.json`；`MoonTvExporter` 写 `output/moontv/*` | `service/export/*` |
 
@@ -201,7 +201,9 @@ drpy2_fallback =              ; 可选：drpy2 主地址返回 m3u8/HTML 时的�
 
 [other]
 alias_add_type_suffix = true  ; 改名时是否追加 [jar]/[py]/[js]/[t4]/[cms] 后缀
-rewrite_local_path = false    ; 导出时是否把 jar/api/ext 改成本地缓存的相对路径（见下节）
+rewrite_local_path = relative ; jar/api/ext 改写成本地缓存：false / relative / url（见下节）
+rewrite_base_url =             ; mode=url 时的发布根地址，如 https://sub.example.com
+asset_gc_rounds = 2            ; 连续 N 轮无导出引用才回收已下载资源；0=只统计不删除
 
 [scheduled_task]
 update_mode = interval        ; interval 或 time
@@ -211,15 +213,23 @@ cron_time_list = 03:00,15:00  ; time 模式的时间点
 
 ### 本地路径改写（`rewrite_local_path`）
 
-默认 `false`：导出的 `jar` / `api` / `ext` 保持原始网络地址，适合上传 GitHub、CDN 给公网客户端用。
+三档取值（`config_loader._norm_rewrite_mode` 归一化，`true/1` 等同 `relative`）：
 
-改成 `true` 后，导出阶段会把这三类字段改写成**本地缓存的相对路径**（相对导出文件所在目录，例如 `../spider/jar/xcz.jar`、`../spider/js/ext/88看球.js`），适合"站点自己架 HTTP 服务、客户端直接读本地目录"的场景：
+| 取值 | 导出里的 `jar` / `api` / `ext` | 适用场景 |
+|---|---|---|
+| `false` | 保持原始网络地址 | 产物给公网客户端，又不发布本地资源 |
+| `relative` | `../spider/jar/xxx.jar`、`../spider/js/ext/xxx.js`（相对导出文件所在目录） | 客户端能读到同构的 `output/` 目录（本地/内网 HTTP 同源部署） |
+| `url` | `rewrite_base_url` + `/spider/jar/xxx.jar`（绝对地址） | GitHub Actions / 公网 HTTP：资源由仓库或站点对外提供 |
 
-- 时机在改名（alias + 类型后缀）**之后**，写进 JSON 的就是最终值；
-- 数据在**下载落盘时**就记进站点 `additional`：`jar_path`（jar）、`js_path`（js 驱动）、`py_path`（py 脚本）、`probe_ext[].path` / `jar_ext[].path`（ext 附属文件）；
-- 本地文件不存在就不改（保持原 URL，避免导出死链）；`jar` 形如 `url;md5;xxx` 时保留 md5 段，命中同名文件还会校验 md5；
-- `api` 只改 js / py 脚本源的脚本地址，CMS / T4 的接口地址不动；`ext` 多个链接逐个替换，未下载到的片段原样保留；
-- 每次导出会打日志：`本地路径改写：jar N / api N / ext N 个`。
+当前 `config/config.ini` 是 `relative`；配 `url` 时必须同时填 `rewrite_base_url`（末尾不带 `/`，指向 `output/` 对外暴露的根，如 `https://sub.example.com` 或 `https://raw.githubusercontent.com/<owner>/<repo>/main/output`）。
+
+细节：
+
+- 时机在改名（alias + 类型后缀）**之后**，写进 JSON 的就是最终值；`relative` 档的 `../` 层数按导出文件实际所在目录计算（`output/tvbox/*.json` → `../spider/...`），换模板目录也不会写错；只改本轮**真下载到本地**、`additional` 里有 `jar_path` / `js_path` / `py_path` / `probe_ext[].path` / `jar_ext[].path` 的站点；
+- 本地文件不存在或校验不通过就不改（保持原 URL，避免导出死链），日志里计入"校验拒绝 / 回退上游URL"；
+- `jar` 形如 `url;md5;xxx` 时保留 md5 段，命中同名文件还会校验 md5；`api` 只改 js / py 脚本源的脚本地址，CMS / T4 的接口地址不动；`ext` 多个链接逐个替换，未下载到的片段原样保留；
+- 每个任务会打日志：`任务[xxx] 本地引用：jar N / api N / ext N 个，校验拒绝 N 个，回退上游URL N 个`，并汇总到 `output/report/local_refs.md`；
+- 资源文件名按内容寻址：`<sha256 前 8 位>_<原文件名（中文转拼音、英文原样）>.<ext>`，名字与站点无关；字节相同的 jar/js/py/ext 只下载一份，多个站点共用同一文件；连续 `asset_gc_rounds` 轮没有导出引用才回收。
 
 ### 解析器与直播深测
 
@@ -304,9 +314,12 @@ output/
 │   ├── moontv.json
 │   └── moontv_encode.json   # base58 编码版
 ├── spider/
-│   ├── py/                 # py 源源码、下载缓存和 cache/
-│   ├── js/                 # js 源、ext 附属文件和 cache/
-│   └── jar/                # jar 源、ext 和 cache/
+│   ├── py/                 # py 源源码、py/ext/ 附属文件、cache/
+│   ├── js/                 # js 源、js/ext/ 附属文件、cache/
+│   └── jar/                # jar 源、jar/ext/ 附属文件、cache/
+│                           #   正式资源按内容寻址命名 <sha256前8位>_<原文件名拼音或英文>.<ext>，重复文件只存一份
+├── report/
+│   └── local_refs.md       # 本轮本地引用改写统计（改写成功/校验拒绝/回退上游URL）
 ├── cache/
 │   ├── probe_cache.jsonl    # csp/cms 探测缓存（一行一个站点，增量追加）
 │   ├── subsource_last_good.jsonl # 订阅源 last-good 原文兜底
@@ -318,11 +331,48 @@ output/
 
 `output/tvbox` 里的文件由 `config/export.json` 决定，不是固定名单；删掉某个任务就不会再生成对应文件。本地运行时旧任务留下的历史文件不会自动清理，需要时手动删掉 `output/tvbox` 下多余文件。
 
-两类文件**不受 `export.json` 控制、每轮都会生成**：
+以下文件**不受 `export.json` 控制、每轮都会生成**：
 
 - `output/moontv/moontv.json` + `moontv_encode.json`：只取 CMS（`type=1`）站点，key 重排为 `api_1...`，`detail` 取 API 的 scheme+host；`moontv_encode.json` 是同一份内容的 base58 编码。
+- `output/report/local_refs.md`：`rewrite_local_path` 不为 `false` 且本轮有改写记录时生成，每个任务一行，统计成功数、校验拒绝数、回退上游 URL 数（`false` 档不会写这个文件）。
 
 `--http` 时静态服务根目录就是 `output/`，所以订阅地址形如 `http://<host>:8000/tvbox/tvbox.json`、`http://<host>:8000/moontv/moontv.json`。
+
+`output/spider` 下三个目录各自带 `ext/`（`py/ext`、`js/ext`、`jar/ext`）和 `cache/`；正式目录里的资源按内容寻址命名（`<sha256前8位>_<原文件名拼音或英文>.<ext>`，与站点无关），字节相同的资源只存一份、被多个站点共用；`cache/` 里的下载临时文件是 `<URL md5前8位>_<文件名>.<ext>`，可随时安全删除。
+
+### 4.1 站点去重与 `key#2`
+
+去重不看 `key`，看**内容身份**（`script/utils/dedup_identity.py`）：
+
+| 集合 | 身份 |
+|---|---|
+| csp（type 3/4） | `type + 归一化 api + jar + ext`（jar/ext 不同不合并，`csp_XBPQ` 这类占位 api 的多条会全部保留） |
+| cms（type 0/1） | `type + 完整归一化 api`（含 path/query，不是只用域名） |
+| live / parse | `type + 归一化 url`；parse 额外区分是否带 `ext` |
+| doh / rules / ads / flags | 名称+URL+IP 集合 / canonical 字段 / canonical 值 |
+
+归一化统一大小写、默认端口、`https://https://`、query 顺序，并把 `token/sign/expires/ts` 等易变参数从身份里剔除（输出字段保留原值）；GitHub 镜像地址（`gh-proxy.com` / `ghfast.top` / `ghproxy.*`、`cdn.jsdelivr.net/gh/...`）先还原成同一个 raw 地址再比较。
+
+冲突处理：
+
+- 同一身份、不同 key → 合并成一条，保留探测分更高的那条，其余 key 记进内部 `dedup_aliases`（不输出）；
+- 同一 key、不同源（不同订阅把"豆瓣"指到不同实现）→ **两条都保留**，导出时后一条自动改名 `key#2`、`key#3`，不再静默丢源；
+- 三层生效：Filter 层（新站先到先得，缓存复用重复项丢弃）、探测后 `probed + reused` 合并层、导出层（切片前身份去重 + 模板合并后 key 唯一性兜底）。
+
+每轮结束会打一行 `集合身份去重统计：sites: 原始N → 身份去重M（合并K），key冲突X，导出改名Y；parses: …`。所以订阅里出现 `豆瓣#2` 是**预期行为**，代表同 key 的另一份源被保留；如果客户端按 key 记忆播放历史，这些改名条目会被当成新站。
+
+### 4.2 T4（type=4）和 CMS 的接口区别
+
+`type=4` 不等于 CMS，`T4Probe` 会先按响应内容分四类再决定怎么调用：
+
+| 形态 | 判定 | 调用方式 |
+|---|---|---|
+| remote | 响应以 `{` / `[` 开头 | **与 MacCMS 相同**：`?ac=list` 取分类 → `?wd=关键词` 搜索 → `?ac=detail&ids=<vod_id>` 取播放 |
+| direct | `Content-Type: video/*`、`#EXTM3U`、`.m3u8/.mp4/.flv` 结尾 | api 本身就是播放地址，直接测速 |
+| page | `<!doctype>` / `<html>` / `<body` | HTML 播放页，先嗅探 m3u8/mp4 |
+| config | JSON 里是 `sites/urls/spider` | 是 TVBox 配置清单，不是采集接口，判 0 分 |
+
+即使同为 remote，实现上也和 `CmsProbe` 有差异：T4 只解析 JSON（不解析 type=0 的 XML）、搜索只试 `wd`（不试 `search`）、detail 只试 `ids`（不试 `id`）、不做"`ac=list` 只回 class 时拉首分类列表"的兜底，可用判据是**分类可读 + 搜索有结果**（detail 直链非必需）。导出侧 `SiteType` 把 `cms` 与 `t4` 分开，见第 5 节。
 
 ## 5. export.json 怎么写
 
@@ -441,12 +491,15 @@ docker compose run --rm --entrypoint python tvbox-source \
 | 解析器被误删 | 检查 `parse_strict`。代码默认 `false`（保留 `alive/unverified/blocked`，只删 `dead`），但**当前 `config.ini` 是 `true`**（只留 `alive`）；alive 数量异常少时先改回 `false` 看是否回升 |
 | 官方平台页测速失败 | 检查 `parses` 中该平台是否配置了带 `ext.flag` 的解析器；`VideoProbe/FourKProbe` 会先按 `flag` 调解析器（如 `qiyi/qq/youku/mgtv/bilibili`），解析失败才退回页面嗅探 |
 | 改名没生效 | `Rename=true`；`alias.txt` 的匹配词必须和原 `name` **完全一致** |
+| 订阅里出现 `xxx#2`、`xxx#3` | 正常。同 key 但接口/文件不同的源都被保留了，导出时后到者加序号（见 4.1）；只想要一条就在上游订阅里剔掉重复源 |
+| 站点数量比升级前少 | 正常。内容身份去重会把"同一接口不同 key""同一文件不同 URL"合并成一条；日志里 `集合身份去重统计` 的"合并 K"就是减少量 |
+| 改了 `rewrite_local_path=url` 但导出还是源地址 | `rewrite_base_url` 必须非空（末尾不带 `/`，指向 `output/` 的对外根）；且只有本轮下载成功的站点才改写，日志里的"回退上游URL"数量就是没改写成功的条数 |
 | 默认档里 js 站很少 | 正常。`CatVodJsSpider=true` 只留 catvod ABI spider，而现在流通的 js 源绝大多数是 drpy 模板源；要 js 大包用 `full.json` / `js.json`（两者是 `false` 档） |
 | 某站分类/详情/搜索都 ok，只有 `play=fail` | 先看 `probe_notes.play` 的具体语义：`直链不可达：http 404` 是源侧文件已删；`url 为空且无嗅探标记` 是驱动自己解析失败却返回空；`页面 http 404` 是播放页没了；`parser_no_url` 是站是网页线路但解析器池里没有该平台可用解析器。这类站多半是上游后端失效，不是探针误判（典型案例见 `docs/影探站点探测失败分析-分析批.md`） |
 | js 规则报 `Unexpected token '<'` / `JSON.parse` 失败 | 规则里的 `host` 返回了 HTML（403/404 页面或域名停用），drpy 把 HTML 当 JSON 解析。换规则 host、换镜像域名，或等上游更新规则；探针侧无法修 |
 | 想确认某站是"源死"还是"没测出来" | 看 `probe_steps`：前四步（home/category/detail/search）全 ok 只有 play 挂，基本是源侧播放链断；如果连 category 都挂，多半是 API 域名/接口不可用 |
 | `output/moontv/*`每轮都有，删了又生成 | 正常。这两个导出器不读 `export.json`，固定每轮产出；不想要就把 `main_workflow` 里的 `MoonTvExporter`注释掉（改代码），或导出后自行删除 |
-| 开了 `rewrite_local_path` 后客户端提示找不到源 | 该开关只适用于"客户端能访问同一份 `output/` 目录"的场景；产物上 GitHub / CDN / 公网 HTTP 时必须改回 `false`，否则 `../spider/...` 在别人机器上不存在。另外 py 站的 `ext` 目前不下文件，不会改写 |
+| 开了 `rewrite_local_path` 后客户端提示找不到源 | `relative` 只适用于"客户端能访问同一份 `output/` 目录"的场景；产物上 GitHub / CDN / 公网 HTTP 时改用 `url` 并填好 `rewrite_base_url`（或退回 `false` 保留源地址），否则 `../spider/...` 在别人机器上不存在 |
 | 9978 端口被占用 / 提示端口冲突 | 本地代理只影响 `proxyUrl` 类源的验证，程序会自动回退随机端口（`SD_PROXY_BASE`）；想固定端口先释放 9978，或忽略——探测仍会按实际端口走 |
 | 想用另一份配置跑一次 | 设环境变量 `TVBOX_CONFIG_INI=/path/to/other.ini`，`config/` 下的其他文件路径不变（Docker limit 镜像即此用法） |
 | 日志太多 / 想知道某站为什么被过滤 | 默认 `INFO` 只打汇总；排查时 `TVBOX_LOG_LEVEL=DEBUG` 再跑，逐站过滤与超时明细才会出现 |
@@ -467,6 +520,9 @@ docker compose run --rm --entrypoint python tvbox-source \
 | `probe_tier` | `verified` / `partial` / `failed`，是否达到可用档 |
 | `probe_msg` | 汇总行，形如 `DPS:101 HC:11 level=530 grade=B tier=failed` |
 | `probe_errors` | 结构化错误，如 `{"play_parser": "parser_no_url"}` |
+| `t4_kind` | type=4 站点的响应形态：`remote` / `direct` / `page` / `config`，以及 `invalid` / `private` / `network_error` / `http_error` 这类直接判负的原因 |
+| `dedup_aliases` | 内部字段：被合并掉的同身份其它 key（不写进导出 JSON，只用于排查"站点怎么少了"） |
+| `dedup_key_conflict` | 内部字段：`true` 表示同 key 存在另一份不同源的站点，导出时会改成 `key#2` |
 | `probe_js_type` / `probe_js_flavor` | js 源类型：`catvod_abi` / `drpy` / `unknown` |
 | `probe_js_variant` | js 子形态：`esm-lite` / `esm` / `classic` / `spider` / `lib` |
 | `probe_js_syntax` | `esm`（有 `import ... from`）/ `cjs`（传统脚本），只作排障 |
@@ -504,12 +560,14 @@ script/
 ├── model/                  # site_model（CspSite/CmsSite 及 to_dict）、parse/live/extra/export_task 模型
 ├── service/
 │   ├── crawler/            # 订阅抓取、GitHub 搜 CMS、订阅源 last-good 缓存
-│   ├── filter/             # 黑名单、去重、站点分类、解析器黑名单
+│   ├── filter/             # 黑名单、内容身份去重、站点分类、解析器黑名单
 │   ├── probe/              # 各探针：cms/jar/script(js|py)/parse/live/t4/video/fourk + score 计分
-│   │                       #   + probe_cache 增量缓存 + asset_store 下载落盘 + js_flavor 打标
+│   │                       #   + probe_cache 增量缓存 + asset_store/asset_index 内容寻址下载与回收
+│   │                       #   + js_flavor 打标
 │   ├── export/             # tvbox / moontv两个导出器 + exporter_helper（过滤、改名、路径改写）
 │   └── http/               # 静态订阅服务（--http，根目录 output/）
 ├── utils/                  # 日志、HTTP 客户端、浏览器嗅探、URL 安全、播放地址清洗、本地代理等
+│                           #   + dedup_identity（身份签名 / URL 归一 / 镜像还原 / 去重合并 / key 唯一化）
 ├── vendor/
 │   ├── base/spider.py      # CatVod ABI 的 Spider 基类（py 爬虫用）
 │   └── spider_doctor/      # 脚本真测活内核：pipeline/checker/jar_static + js/py 运行时 + node_runner
@@ -529,7 +587,8 @@ script/
 
 | 文档 | 内容 |
 |---|---|
-| `本地路径改写-第三十八批.md` | **当前新增**：`[other] rewrite_local_path`，jar/api/ext 改成本地相对路径 |
+| `集合去重身份化-第五十三批.md` | **当前新增**：sites/parses/lives/doh/rules 等改按内容身份去重，同 key 异源改名 `key#2`，实测 full.json 0 重复 key |
+| `本地路径改写-第三十八批.md` | `[other] rewrite_local_path` 初版（jar/api/ext 改本地路径；三档语义见第 3 节，后续批次已扩到 `relative`/`url`） |
 | `CatVodJsSpider两类打标-第三十七批.md` | **当前口径**：js 只分 `catvod_abi` / `drpy`，`CatVodJsSpider` 开关语义 |
 | `CatVodJsSpider分级-第三十六批.md` | 上一版按 ESM 语法过滤的口径（已过时，保留数据与路径还原修复） |
 | `drpy2探测与爬虫分级-第三十五批.md` | drpy2 兄弟依赖三层兜底、A/B 数据 |
@@ -540,7 +599,7 @@ script/
 | `FongMi运行时兼容性分析.md`、`FongMi运行时兼容性落地.md`、`FongMi运行时边界兼容落地-第N批*.md` | FongMi 运行时对齐（ESM、Cookie 域、openStream、9978 代理、header 持久化等） |
 
 
-## 9. 特别感谢
+## 12. 特别感谢
 
 本项目直接使用或参考模仿了以下项目的源码、架构思路，在此特别感谢！相关源码版权归原作者所有。
 

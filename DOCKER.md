@@ -165,7 +165,7 @@ docker compose -f docker-compose.deploy.yml logs -f
 - 频率由 workflow 的 cron 决定，`--mode once` 不读取 `config.ini` 的 `[scheduled_task]`；想每天只跑一次就改 cron，例如 `0 19 * * *`。
 - 手动：Actions 页面选择 `Run TVBox source (schedule)` → `Run workflow`；当前 workflow 没有额外输入项，每轮都会清空旧产物，运行成功后提交结果。产物和运行日志仍会作为 artifact 上传。
 - 运行方式：runner 安装 Python 3.12、Node 22、ffmpeg，执行 `python -m script.main --mode once`。
-- 产物：每轮先清空 `output/tvbox`、`output/moontv`，运行成功后把这两个目录和 `output/spider/py`、`output/spider/js`、`output/spider/jar`（不含各自的 `cache/`）提交回仓库；同时上传 artifact 和运行日志，artifact 默认保留 14 天。
+- 产物：每轮先清空 `output/tvbox`、`output/moontv`，运行成功后只把 `output/tvbox`、`output/moontv` 和 `output/spider/py`、`output/spider/js`、`output/spider/jar`（含各自 `ext` 子目录，不含 `cache/`）提交回仓库；`output/spider/index`（内容寻址索引）不入库，索引缺失时程序会按磁盘现存资源文件自动重建。同时上传 artifact 和运行日志，artifact 默认保留 14 天。
 - 提交：使用 `github-actions[bot]` 身份，commit message 为 `chore: refresh tvbox/moontv/spider outputs [skip ci]`；如果没有变化则不提交。运行失败时不提交，仓库保留上一版。
 - 权限：workflow 需要 `contents: write`；如果目标分支开了保护规则，需要允许 GitHub Actions 推送，否则提交会失败。
 - 缓存：`output/cache` 和 `output/spider/*/cache` 通过 `actions/cache` 跨轮恢复，避免每轮都全量重爬；Playwright Chrome/Chromium 也按依赖文件哈希缓存；缓存不提交回仓库。
@@ -198,20 +198,27 @@ docker run --rm -it \
   -v "$PWD/output:/app/output" \
   tvbox-source:latest --mode once
 
-# 定时 + 对外提供 output 静态文件（TVBox 可直接拉 json）
+# 定时 + 对外提供静态文件（HTTP 根目录 = output，TVBox 直接拉 json + 资源）
 docker run -d --name tvbox-source -p 8000:8000 \
   -v "$PWD/config:/app/config" -v "$PWD/output:/app/output" \
   tvbox-source:latest --mode schedule --http --http-port 8000
 ```
+
+HTTP 服务的根目录固定为 `output`（`tvbox/*.json` + `spider/{jar,js,py,ext}` 同一棵树）：
+
+- 订阅地址：`http://<host>:8000/tvbox/tvbox.json`
+- 资源地址：`http://<host>:8000/spider/jar/<md5前8位>_<站名拼音>.jar`
+- 两种写法都成立：`url` + `rewrite_base_url = http://<host>:8000` 写绝对地址；`relative` 写 `../spider/...`（相对订阅文件自身目录，自动按实际层级算），换端口/域名不用重出。GitHub Action（raw/Pages/jsDelivr）目录模型与这里一致，同一份 `relative` 产物可直接复用；
+- 根目录不可配置（没有 `--http-root`，也没有 `publish_dir`）；公网部署时把 `output` 目录挂给 Nginx/反向代理即可。
 
 ## 三、卷与配置
 
 | 挂载 | 作用 | 说明 |
 |---|---|---|
 | `./config:/app/config` | 订阅源、黑白名单、导出阈值 | 改完不用重建镜像，重启容器即生效 |
-| `./output:/app/output` | `tvbox/*.json`、`spider/{py,js,jar}` 落盘 | 建议持久化，否则重建容器会丢产物 |
+| `./output:/app/output` | `tvbox/*.json`、`spider/{py,js,jar}` 落盘（HTTP 根目录也在这棵树里） | 建议持久化，否则重建容器会丢产物 |
 
-镜像里已预建 `output/spider/{py,js,jar}/cache`、`js/ext`、`jar/ext`，以及 `output/cache/spider_py_work`（py 爬虫运行时 cwd，脚本写出的 `cache_*.json` 都落在这里），所以空目录起步也不会报错。
+镜像里已预建 `output/spider/{py,js,jar}/cache`、`js/ext`、`jar/ext`、`output/spider/index`（内容寻址索引），以及 `output/cache/spider_py_work`（py 爬虫运行时 cwd，脚本写出的 `cache_*.json` 都落在这里），所以空目录起步也不会报错。
 
 ### config 挂成空目录也能跑（自动补齐初始配置）
 

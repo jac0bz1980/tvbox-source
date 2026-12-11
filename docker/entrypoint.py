@@ -24,6 +24,8 @@ OUTPUT_DIRS = [
     "output/spider/js/ext",
     "output/spider/jar/cache",
     "output/spider/jar/ext",
+    # 内容寻址索引（assets.json）：同字节资源只存一份，跨轮复用
+    "output/spider/index",
     "output/tvbox",
     "output/moontv",
 ]
@@ -82,6 +84,11 @@ def probe_settings() -> None:
         "live_deep={} live_deep_samples={}".format(
             get("parse_thread_pool"), get("parse_type0_workers"),
             get("live_thread_pool"), get("live_deep"), get("live_deep_samples")))
+
+    other = lambda k, d="": cp.get("other", k, fallback=d) if cp.has_section("other") else d
+    log("other: rewrite_local_path={} rewrite_base_url={}".format(
+        other("rewrite_local_path", "false"), other("rewrite_base_url", "(空)")))
+    log("other: asset_gc_rounds={}".format(other("asset_gc_rounds", "2")))
 
     template = os.path.join(CONFIG_DIR, "template.json")
     if not os.path.exists(template):

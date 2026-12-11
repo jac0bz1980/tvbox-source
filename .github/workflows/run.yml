@@ -1,9 +1,9 @@
 name: Run TVBox source (schedule)
 
-on:  
-  #schedule:
+on:
+  schedule:
     # GitHub cron 使用 UTC；03:00 / 15:00 Asia/Shanghai = 19:00 / 07:00 UTC
-    #- cron: "0 19,7 * * *"
+    - cron: "0 19,7 * * *"
   workflow_dispatch:
 
 permissions:
@@ -118,6 +118,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+          # 只提交对外产物：tvbox/moontv 与 spider 下 jar、py、js（含各自 ext 子目录）
+          # output/spider/index 是运行时索引，不入库（每轮启动时按现存文件自动重建）
           git add -f -A -- \
             output/tvbox \
             output/moontv \

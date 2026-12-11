@@ -67,6 +67,7 @@ from script.utils.play_url_helper import (
     decode_play_ref, extract_line_episodes, first_http, is_http, pick_episode,
 )
 from script.service.probe.video_probe import sniff_media_url
+from script.service.probe.sample_hub import get_hub
 
 LEVEL_4K = 700
 # 强标签：基本可认为线路名明确宣称 4K。
@@ -159,6 +160,13 @@ def _http_session():
 
 
 def _get_json(api: str, query: str, timeout: float) -> dict:
+    # 跨站点/跨阶段共享 search/detail 小接口：同一 api+query 本轮只请求一次
+    hub = get_hub()
+    key = f"{api}|{query}|{int(max(5.0, timeout))}"
+    return hub.memo("4k-json", key, lambda: _get_json_raw(api, query, timeout))
+
+
+def _get_json_raw(api: str, query: str, timeout: float) -> dict:
     try:
         resp = _http_session().get(_append_query(api, query), timeout=(4, max(5.0, timeout)),
                             headers={"User-Agent": _UA, "Accept": "application/json,*/*"},
@@ -596,7 +604,9 @@ class FourKProbe:
                  exclude_cms: bool = True,
                  last_fallback: bool = True,
                  min_opened: int = MIN_OPENED_SAMPLE,
-                 line_exclude_keywords: Optional[List[str]] = None):
+                 line_exclude_keywords: Optional[List[str]] = None,
+                 fair_rotation: bool = True, line_rotation: bool = True,
+                 cursor_path: str = ""):
         self.thread_pool = max(1, int(thread_pool))
         self.timeout = float(timeout)
         # 0 = 不限制线路数，由单站时间预算收口
@@ -628,6 +638,84 @@ class FourKProbe:
         self.line_exclude_keywords = tuple(dict.fromkeys(
             text for text in (_norm_match_text(x) for x in raw_keywords) if text
         ))
+        # 阶段预算 deadline（monotonic）；与 phase_timeout 取更早者
+        self.stage_deadline: Optional[float] = None
+        # 4K 轮转：站点级游标保证每轮 30 个名额向前推进，而不是永远测固定的头部站点；
+        # 线路/剧集游标保证单站多轮后逐步覆盖更多线路与集数。
+        self.fair_rotation = bool(fair_rotation)
+        self.line_rotation = bool(line_rotation)
+        self.cursor_path = str(cursor_path or "")
+        self.cursor: dict = self._load_cursor()
+
+    # ---------------- 4K 轮转游标 ----------------
+    def _cursor_key(self, item: Any) -> str:
+        key = str(getattr(item, "key", "") or "").strip()
+        if key:
+            return key.lower()
+        extra = getattr(item, "additional", None) or {}
+        return str(extra.get("api") or getattr(item, "api", "") or "").strip().lower()
+
+    def _load_cursor(self) -> dict:
+        if not self.cursor_path or not os.path.exists(self.cursor_path):
+            return {}
+        try:
+            with open(self.cursor_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            sites = data.get("sites") if isinstance(data, dict) else {}
+            return {str(k): float(v or 0) for k, v in (sites or {}).items()
+                    if str(k)}
+        except Exception as exc:  # noqa: BLE001
+            log_warn(f"FourKProbe 读取轮转游标失败（忽略）：{exc}")
+            return {}
+
+    def _save_cursor(self) -> None:
+        if not self.cursor_path:
+            return
+        try:
+            parent = os.path.dirname(self.cursor_path)
+            if parent and not os.path.isdir(parent):
+                os.makedirs(parent, exist_ok=True)
+            tmp = self.cursor_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"updated": int(time.time()), "sites": self.cursor},
+                          f, ensure_ascii=False)
+            os.replace(tmp, self.cursor_path)
+        except Exception as exc:  # noqa: BLE001
+            log_warn(f"FourKProbe 写入轮转游标失败：{exc}")
+
+    @staticmethod
+    def _line_sig(line: dict) -> str:
+        raw = str(line.get("ep_raw") or line.get("url") or "")
+        return (f"{line.get('flag') or ''}|{line.get('line_index') or ''}|"
+                f"{_media_dedup_key(raw) if raw else ''}")
+
+    def _pending_lines(self, item: Any, lines: List[dict]) -> tuple:
+        """优先选本站还没测过的线路；全部测过时退回完整列表。"""
+        if not self.line_rotation:
+            return list(lines or []), 0
+        extra = getattr(item, "additional", None) or {}
+        probed = {str(x) for x in (extra.get("4k_lines_probed") or [])}
+        fresh = [ln for ln in (lines or []) if self._line_sig(ln) not in probed]
+        if fresh:
+            return fresh, len(lines or []) - len(fresh)
+        return list(lines or []), 0
+
+    def _mark_lines_probed(self, item: Any, lines: List[dict]) -> None:
+        if not self.line_rotation or not lines:
+            return
+        extra = getattr(item, "additional", None) or {}
+        probed = [str(x) for x in (extra.get("4k_lines_probed") or [])]
+        known = set(probed)
+        for ln in lines:
+            sig = self._line_sig(ln)
+            if sig and sig not in known:
+                probed.append(sig)
+                known.add(sig)
+        # 单站线路数通常几十条，留 500 足够覆盖；防止异常站把缓存撑爆。
+        extra["4k_lines_probed"] = probed[-500:]
+
+    def set_deadline(self, deadline: Optional[float]) -> None:
+        self.stage_deadline = deadline
 
     def _filter_excluded_lines(self, item: Any, lines: List[dict]) -> tuple:
         """过滤 py/js 中命中 CMS 线路关键词的线路。
@@ -978,7 +1066,7 @@ class FourKProbe:
             "line_4k_tier": "none",
         }]
 
-    def _select_episodes(self, line: dict) -> List[dict]:
+    def _select_episodes(self, line: dict, offset: int = 0) -> List[dict]:
         """给一条线路挑选最多 N 个剧集：4K 命名 → 正片首集 → 中间 → 末尾。"""
         episodes = line.get("episodes")
         if not isinstance(episodes, list) or not episodes:
@@ -998,9 +1086,20 @@ class FourKProbe:
             normal = [e for e in episodes if isinstance(e, dict)]
         if not normal:
             return []
-        # pick_episode 负责 4K 命名优先；再补正片首/中/末，避免只测到一集低码率
-        picked = [pick_episode(line)]
+        # pick_episode 负责 4K 命名优先；再补正片首/中/末，避免只测到一集低码率。
+        # offset>0 时把轮转集放到最前：episodes_per_line=1 时仍能逐轮换集，
+        # 否则永远只测 pick_episode 选中的同一集。
+        picked = []
+        if offset:
+            picked.append((_name(normal[offset % len(normal)]) or "01",
+                           str(normal[offset % len(normal)].get("raw") or ""),
+                           int(normal[offset % len(normal)].get("index") or 1)))
+        picked.append(pick_episode(line))
         extra_idx = [0, len(normal) // 2, len(normal) - 1]
+        if offset:
+            extra_idx = [offset % len(normal),
+                         (offset + len(normal) // 2) % len(normal),
+                         (offset + len(normal) - 1) % len(normal)]
         for idx in extra_idx:
             if not (0 <= idx < len(normal)):
                 continue
@@ -1020,11 +1119,20 @@ class FourKProbe:
                 break
         return out
 
-    def _candidates_from_lines(self, lines: List[dict]) -> List[dict]:
+    def _candidates_from_lines(self, lines: List[dict],
+                               extra: Optional[dict] = None) -> List[dict]:
         """线路池 → 探测候选（保留原始 ep，不在这里丢非 http）。"""
         out: List[dict] = []
+        offset = 0
+        if extra is not None:
+            try:
+                offset = int(extra.get("4k_ep_offset") or 0)
+            except (TypeError, ValueError):
+                offset = 0
         for line in _sort_unique_lines([ln for ln in lines if isinstance(ln, dict)]):
-            episodes = self._select_episodes(line)
+            episodes = self._select_episodes(line, offset=offset)
+            if extra is not None:
+                offset += 1
             if not episodes:
                 continue
             for ep in episodes:
@@ -1042,6 +1150,8 @@ class FourKProbe:
                     "line_has_4k": _line_has_4k(line),
                     "line_4k_tier": _line_4k_tier(line),
                 })
+        if extra is not None:
+            extra["4k_ep_offset"] = offset
         return out
 
     def _raw_play_page(self, play_raw: str) -> str:
@@ -1281,7 +1391,7 @@ class FourKProbe:
                         extra.setdefault("parser_status", got.get("reason", ""))
                 # parse/jx 页面同样要走嗅探；不能因为 detail/play 返回了 parse 标记就跳过。
                 if not resolved_by and self.sniff:
-                    got = sniff_media_url(
+                    got = get_hub().sniff(
                         url, min(self.timeout, 8),
                         browser_sniffer=self.browser_sniffer,
                         browser_timeout=self.browser_timeout,
@@ -1334,7 +1444,8 @@ class FourKProbe:
             line_headers.update(ln.get("play_headers") or {})
             test_url = _best_hls_variant(url, line_headers, min(self.timeout, 8))
             try:
-                meta = media_open(test_url, timeout=self.timeout, headers=line_headers)
+                meta = get_hub().media_meta(test_url, timeout=self.timeout,
+                                            headers=line_headers)
             except Exception as e:  # noqa: BLE001
                 result["reasons"].append(f"open异常:{type(e).__name__}")
                 continue
@@ -1356,6 +1467,8 @@ class FourKProbe:
         extra = item.additional or {}
         # 复用缓存/上一轮结果时先清掉旧片名命中标记，避免本轮无命中仍残留 title:*。
         extra.pop("4k_title_hit", None)
+        # 进入真实探测即清除“顺延”标记，避免旧标记让 absorb 把已测结果当没测。
+        extra.pop("k4_deferred", None)
         extra["4k_source"] = ""
         extra["4k_confidence"] = "unknown"
         extra["4k_failure_stage"] = ""
@@ -1365,6 +1478,15 @@ class FourKProbe:
         if extra.get("_4k_abandoned"):
             extra["4k_verdict"] = "unconfirmed"
             return item, str(extra.get("4k_status") or "insufficient_sample")
+        # 阶段预算已到点：排队站点直接标跳过，不判死
+        if self.stage_deadline is not None and time.monotonic() >= self.stage_deadline:
+            extra["4k_status"] = "budget_skipped"
+            extra["4k_verdict"] = "skipped"
+            extra["is_4k"] = False
+            extra["4k_reason"] = "stage_budget"
+            extra["budget_skipped"] = True
+            extra["k4_deferred"] = True
+            return item, "budget_skipped"
         extra["4k_lines"] = []
         extra["is_4k"] = False
         api_url = str(getattr(item, "api", "") or "")
@@ -1388,6 +1510,8 @@ class FourKProbe:
         extra["4k_fallback_hit"] = False
 
         deadline = (time.monotonic() + self.site_timeout) if self.site_timeout else None
+        if self.stage_deadline is not None:
+            deadline = self.stage_deadline if deadline is None else min(deadline, self.stage_deadline)
         agg = {
             "hit": [], "best_h": 0, "best_w": 0, "opened": 0,
             "reasons": [], "tested": 0, "resolved": 0,
@@ -1407,6 +1531,12 @@ class FourKProbe:
             group_lines, _ = self._filter_excluded_lines(item, group_lines)
             if not group_lines:
                 return False
+            # 线路轮转：优先选本站还没测过的线路；全测过才回到强标签优先顺序。
+            group_lines, skipped_lines = self._pending_lines(item, group_lines)
+            if skipped_lines:
+                extra["4k_lines_deferred"] = int(extra.get("4k_lines_deferred") or 0) + skipped_lines
+            if not group_lines:
+                return False
             # 只有强 4K 标签才允许绕过“普通线路 max_lines”上限；
             # 蓝光/超清/云盘等中弱标签仍受 title_max_lines 限制。
             group_strong = any(isinstance(ln, dict) and _line_4k_tier(ln) == "strong"
@@ -1421,7 +1551,7 @@ class FourKProbe:
             lines = _sort_unique_lines(group_lines, title_limit or 0)
             if not lines:
                 return False
-            g_cands = self._candidates_from_lines(lines)
+            g_cands = self._candidates_from_lines(lines, extra=extra)
             if not g_cands:
                 return False
             all_candidates.extend(g_cands)
@@ -1430,6 +1560,7 @@ class FourKProbe:
                 g_cands, extra, title_limit or 0,
                 source=f"title:{group.get('title', '')}", api=api_url,
                 deadline=deadline)
+            self._mark_lines_probed(item, lines)
             agg = self._merge_probe_result(agg, g_res)
             if g_res["hit"]:
                 agg["hit"] = g_res["hit"]
@@ -1671,6 +1802,23 @@ class FourKProbe:
             (1 if (getattr(it, "additional", None) or {}).get("has_4k_label") else 2),
             -_probe_level(it),
         ))
+
+        def _label_rank(it: Any) -> int:
+            add = getattr(it, "additional", None) or {}
+            return 0 if add.get("4k_strong_label") else (1 if add.get("has_4k_label") else 2)
+
+        if self.fair_rotation and targets:
+            # 轮转优先：从未测过 → 最久没测过 → 强 4K 标签 → probe_level。
+            # 只用固定排序 + sample_limit 时，尾部站点永远排不到前 30，这是原实现的覆盖盲区。
+            now = time.time()
+
+            def _rank(it: Any) -> tuple:
+                ts = float(self.cursor.get(self._cursor_key(it)) or 0.0)
+                never = 0 if ts <= 0 else 1
+                age = -(now - ts) if ts > 0 else 0.0  # 越久没测越靠前
+                return (never, age, _label_rank(it), -_probe_level(it))
+
+            targets.sort(key=_rank)
         skipped_limit = 0
         if self.sample_limit and len(targets) > self.sample_limit:
             skipped_limit = len(targets) - self.sample_limit
@@ -1679,6 +1827,8 @@ class FourKProbe:
                 it.additional["4k_verdict"] = "skipped"
                 it.additional["is_4k"] = False
                 it.additional["4k_reason"] = f"sample_limit={self.sample_limit}"
+                # 因名额被截断不是“测过”，下一轮必须重新进入队列，否则要等 168h TTL 才回来。
+                it.additional["k4_deferred"] = True
             targets = targets[:self.sample_limit]
             log_info(f"FourKProbe 达到 4k_sample_limit={self.sample_limit}，"
                      f"剩余 {skipped_limit} 个站点标记 skipped（优先保留带 4K 标签站点）")
@@ -1754,6 +1904,23 @@ class FourKProbe:
         log_info(f"FourKProbe 完成：探测={len(targets)} 确认4K={stats.get('ok', 0)} "
                  f"状态分布={dict(stats)} 耗时={time.perf_counter() - t0:.1f}s"
                  + ("（阶段超时收口）" if phase_timed_out else ""))
+        if self.fair_rotation:
+            now_ts = time.time()
+            advanced = deferred = 0
+            for it in targets:
+                add = getattr(it, "additional", None) or {}
+                # 被名额/预算顺延的站点不推进游标，下一轮仍在最前面。
+                if add.get("k4_deferred") or add.get("budget_skipped"):
+                    deferred += 1
+                    continue
+                key = self._cursor_key(it)
+                if key:
+                    self.cursor[key] = now_ts
+                    advanced += 1
+            self._save_cursor()
+            log_info(f"FourKProbe 轮转游标：推进 {advanced} 站、顺延 {deferred} 站，"
+                     f"累计 {len(self.cursor)} 站")
+
         filtered_sites = sum(1 for it in items
                              if (getattr(it, "additional", None) or {}).get("4k_line_filtered"))
         filtered_lines = sum(int((getattr(it, "additional", None) or {}).get("4k_line_filtered") or 0)

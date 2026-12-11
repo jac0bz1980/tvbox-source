@@ -10,11 +10,13 @@ import hashlib
 import json
 import os
 import re
+import time
 from typing import Any, List, Set
 from urllib.parse import urlparse
 from script.config.config_loader import TEMPLATE_JSON
 from script.config.settings import AppSettings
 from script.model.export_task_model import ExportTaskItem
+from script.service.probe import asset_index
 from script.utils.log_helper import log_warn
 
 # WSL 形态路径 /mnt/e/xxx -> E:\xxx（缓存里的 js_path 可能是 WSL 下写进去的）
@@ -447,24 +449,71 @@ def _local_abs(path: str) -> str:
     return p
 
 
-def _rel_link(path: str, base_dir: str) -> str:
-    """绝对本地路径 → 相对 base_dir 的 posix 风格相对路径；文件不存在返回空串。"""
+def _existing_file(path: str) -> str:
+    """原样路径或 /mnt/x/ 还原后的路径里，取第一个真实存在的文件；都不存在返回空串。"""
     raw = str(path or "").strip()
     if not raw:
         return ""
-    # 先用原样路径探一次（WSL 下 /mnt/e/... 本来就是可用的），再把 /mnt/x/ 还原成 X:\ 重试
     cand = [raw]
     alt = _local_abs(raw)
     if alt != raw:
         cand.append(alt)
-    target = next((p for p in cand if os.path.isfile(p)), "")
+    return next((p for p in cand if os.path.isfile(p)), "")
+
+
+_SAFE_SEG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_EXT_FILE_SUFFIXES = (".json", ".js", ".txt", ".ini", ".yaml", ".yml")
+
+
+def _is_url_safe(rel: str) -> bool:
+    """相对路径/URL 片段是否可安全发布：纯 ASCII、无空格、无 %、无非法字符。
+
+    允许 "../" 上跳（导出 JSON 在 output/tvbox 子目录里，资源在 output/spider）。
+    """
+    rel = str(rel or "").strip().replace("\\", "/")
+    if not rel or rel.startswith("/"):
+        return False
+    for seg in rel.split("/"):
+        if seg in ("", ".", ".."):
+            continue
+        if not _SAFE_SEG_RE.match(seg) or not seg.isascii():
+            return False
+    return True
+
+
+def _ref_link(path: str, base_dir: str, mode: str = "relative",
+              base_url: str = "") -> tuple[str, str, str]:
+    """本地文件 → 可发布引用，返回 (写入 JSON 的值, 相对 output 根的路径, 实际文件路径)。
+
+    统一口径（GitHub Action / --http 都适用）：`relative` 档写"相对订阅文件自身目录"的
+    文档相对地址（`../spider/jar/x.jar`），层级按实际目录算，不写死一层；`url` 档写
+    `<rewrite_base_url>/<相对 output 根的路径>`。两道硬闸：
+    ① 文件真实存在；② 目标必须落在 output 发布树内且片段纯 ASCII（不越界、不带 cache）。
+    """
+    target = _existing_file(path)
     if not target:
-        return ""
+        return "", "", ""
+    root = os.path.abspath(asset_index.OUTPUT_ROOT)
+    spider_root = os.path.join(root, "spider")
+    abs_target = os.path.abspath(target)
     try:
-        rel = os.path.relpath(os.path.abspath(target), os.path.abspath(base_dir))
+        if os.path.commonpath([abs_target, spider_root]) != spider_root:
+            return "", "", ""  # 发布树外（cache/临时目录/别的盘）——客户端必然访问不到
+        rel = os.path.relpath(abs_target, os.path.abspath(base_dir)).replace(os.sep, "/")
+        rel_out = os.path.relpath(abs_target, root).replace(os.sep, "/")
     except ValueError:
-        return ""
-    return rel.replace(os.sep, "/")
+        return "", "", ""
+    if not _is_url_safe(rel) or not _is_url_safe(rel_out):
+        return "", "", ""
+    # 相对地址必须仍指回发布树：base_dir 深于 output 时允许多层 ../，但不能爬出根
+    if rel_out.startswith(".."):
+        return "", "", ""
+    if mode == "url":
+        base = str(base_url or "").rstrip("/")
+        if not base:
+            return "", "", ""
+        return f"{base}/{rel_out}", rel_out, target
+    return rel, rel_out, target
 
 
 _MD5_CACHE: dict[tuple[str, int, float], str] = {}
@@ -489,12 +538,22 @@ def _md5_of(path: str) -> str:
 
 
 def _jar_fallback(jar_url: str, base_dir: str) -> str:
-    """旧缓存没有 jar_path 时，按文件名去 output/spider/jar 里认领已下载的 jar。"""
+    """没有 jar_path 时去 output/spider/jar 认领已下载的 jar。
+
+    顺序：① 内容索引（按 `;md5;` 指纹 → URL 净地址，跨站/跨命名都命中）；
+          ② 上游 basename 同名文件。
+    """
+    raw_url, md5_hint = asset_index.split_url_md5(jar_url)
+    hit = asset_index.lookup_md5(md5_hint) or asset_index.lookup_url(raw_url or jar_url)
+    if hit and os.path.isfile(hit):
+        return hit
+    jar_dir = os.path.join(os.path.dirname(os.path.abspath(base_dir)), "spider", "jar")
     name = os.path.basename(urlparse(str(jar_url or "")).path)
-    if not name:
-        return ""
-    cand = os.path.join(os.path.dirname(os.path.abspath(base_dir)), "spider", "jar", name)
-    return cand if os.path.isfile(cand) else ""
+    if name:
+        cand = os.path.join(jar_dir, name)
+        if os.path.isfile(cand):
+            return cand
+    return ""
 
 
 def _ext_link_map(site_additional: dict) -> dict:
@@ -507,18 +566,137 @@ def _ext_link_map(site_additional: dict) -> dict:
     return mapping
 
 
-def rewrite_to_local_path(site_list: List[Any], base_dir: str) -> tuple[List[Any], dict]:
-    """把 jar / api / ext 指向的网络地址改写成本地缓存的相对路径（相对 base_dir）。
+_KIND_PATH_KEY = {"jar": "jar_path", "js": "js_path", "py": "py_path"}
+
+
+def _remember_path(site_additional: dict, kind: str, path: str) -> None:
+    key = _KIND_PATH_KEY.get(kind)
+    if key and path:
+        site_additional[key] = path
+        if kind == "jar":
+            check = site_additional.get("jar_check")
+            if isinstance(check, dict):
+                check["final_path"] = path
+
+
+def _list_dir(d: str) -> List[str]:
+    """目录列表短缓存：导出一次要解析上千个站点，重复 listdir 会成为热点。"""
+    now = time.time()
+    hit = _DIR_CACHE.get(d)
+    if hit and now - hit[0] < 5:
+        return hit[1]
+    try:
+        names = os.listdir(d)
+    except OSError:
+        names = []
+    _DIR_CACHE[d] = (now, names)
+    return names
+
+
+_DIR_CACHE: dict = {}
+
+
+def _name_matches(kind: str, url: str, site_name: str = "") -> str:
+    """按 `<sha8>_<原文件名>` 命名在 spider 目录里认领同文件（最后一道兜底）。
+
+    文件名是 URL 原文经「去后缀 + unquote + 中文转拼音」得到的 slug（见
+    asset_store.resource_slug），所以匹配必须用同一个 slug，否则中文名/编码 URL 永远认不回来。
+    """
+    raw, _md5 = asset_index.split_url_md5(str(url or ""))
+    ext = asset_index.filename_ext(raw)
+    try:
+        from script.service.probe.asset_store import resource_slug
+        slug = resource_slug(raw, site_name)
+    except Exception:
+        slug = ""
+    base = os.path.basename(urlparse(raw).path)
+    tails = [t for t in (slug, base) if t]
+    roots = [os.path.join(asset_index.OUTPUT_ROOT, "spider", kind)]
+    roots.append(os.path.join(asset_index.OUTPUT_ROOT, "spider", kind, "ext"))
+    if kind == "ext":
+        roots = [os.path.join(asset_index.OUTPUT_ROOT, "spider", s, "ext")
+                 for s in ("jar", "js", "py")]
+    for d in roots:
+        names = _list_dir(d)
+        for n in names:
+            low = n.lower()
+            if any(low.endswith("_" + t.lower() + ext.lower()) or low.endswith("_" + t.lower())
+                   for t in tails):
+                p = os.path.join(d, n)
+                if os.path.isfile(p):
+                    return p
+    return ""
+
+
+def _local_ok(path: str) -> str:
+    """发布的本地路径：存在、不是下载暂存 cache、且落在 spider 发布树内。"""
+    hit = _existing_file(path)
+    if not hit:
+        return ""
+    if os.sep + "cache" + os.sep in hit.replace("/", os.sep):
+        return ""
+    spider = os.path.join(os.path.abspath(asset_index.OUTPUT_ROOT), "spider")
+    try:
+        if os.path.commonpath([os.path.abspath(hit), spider]) != spider:
+            return ""
+    except ValueError:
+        return ""
+    return hit
+
+
+def _resolve_local(site_additional: dict, kind: str, url: str = "") -> str:
+    """取站点本地文件路径，路径失效时按「内容索引 → 原文件名」自愈。
+
+    现场问题（2026-12）：探测写进缓存的 jar_path / js_path 是当时的绝对路径，
+    后续资源去重改名或回收删掉重复副本后，这些路径就指向不存在的文件，
+    导出阶段四道闸①直接判失败 → JSON 悄悄退回上游 URL（只体现在回退计数里）。
+    """
+    p = _path_of_additional(site_additional, kind)
+    # cache 目录只是下载暂存，不随仓库发布；指过去等于给客户端一个 404 的地址
+    if os.sep + "cache" + os.sep in p.replace("/", os.sep):
+        p = ""
+    hit = _existing_file(p)
+    if hit:
+        return hit
+    if kind == "ext":
+        # ext 的附加文件（drpy 规则、配置）有自己的 URL，绝不能借用 additional["sha256"]：
+        # 那个 sha 属于 api 驱动（js/py），借用会把 ext 改写成和 api 同一个文件。
+        h = _name_matches("ext", url)
+        return h if h and _local_ok(h) else ""
+    sha = ""
+    if kind == "jar":
+        check = site_additional.get("jar_check") or {}
+        sha = str((check.get("sha256") if isinstance(check, dict) else "") or
+                  site_additional.get("sha256") or "")
+    else:
+        sha = str(site_additional.get("sha256") or "")
+    if sha:
+        h = _existing_file(asset_index.lookup_sha(sha))
+        if h:
+            _remember_path(site_additional, kind, h)
+            return h
+    h = _name_matches(kind, url)
+    if h:
+        _remember_path(site_additional, kind, h)
+        return h
+    return ""
+
+
+def rewrite_to_local_path(site_list: List[Any], base_dir: str, mode: str = "relative",
+                          base_url: str = "") -> tuple[List[Any], dict]:
+    """把 jar / api / ext 里的网络文件地址改写成本地引用（三档模式，见 _ref_link）。
 
     - 时机：必须在改名（apply_alias_and_tag）之后调用，导出 JSON 里就是最终路径；
-    - 数据来源：探测阶段下载落盘时写入 additional 的 jar_path / js_path / py_path /
-      probe_ext[].path / jar_ext[].path，本地文件不存在则不改（保持原 URL，避免导出死链）；
-    - jar：整串替换（原值可能是 "url;md5;xxx"，md5 段保留在改写后的路径后面）；
-    - api：仅 js / py 脚本源的 api 是文件，其它（cms/t4 接口）不动；
-    - ext：按 ext 里出现的链接逐个替换，未命中的片段原样保留。
-    返回 (新列表, 计数)；浅拷贝站点对象，不改动原始 model。
+    - 数据来源：探测阶段落盘的 jar_path / js_path / py_path / probe_ext[].path / jar_ext[].path；
+    - 只改"文件类"字段：jar 整串（保留 ;md5; 尾段）；api 仅当脚本源且本身以 .js/.py 结尾；
+      ext 只替换后缀为 .json/.js/.txt/.ini/.yaml/.yml 的链接片段，其它片段原样保留；
+    - 四道闸（存在性 / ASCII / 路径安全 / base_url）任一不过就保持上游 URL；
+    - 返回 (新列表, 计数)；浅拷贝站点对象，不改动原始 model。
     """
-    stat = {"jar": 0, "api": 0, "ext": 0}
+    stat = {"jar": 0, "api": 0, "ext": 0, "fallback": 0, "checked": 0, "rejected": 0}
+    if mode not in ("relative", "url"):
+        return site_list, stat
+
     out: List[Any] = []
     for orig in site_list:
         add = getattr(orig, "additional", None) or {}
@@ -527,41 +705,117 @@ def rewrite_to_local_path(site_list: List[Any], base_dir: str) -> tuple[List[Any
         jar_val = str(getattr(s, "jar", "") or "")
         if jar_val:
             url_part, sep, tail = jar_val.partition(";md5;")
-            rel = _rel_link(_path_of_additional(add, "jar"), base_dir)
-            if not rel:
-                fb = _jar_fallback(url_part, base_dir)
+            local = _resolve_local(add, "jar", url_part)
+            if local:
+                stat["checked"] += 1
+            link, _rel, _abs = _ref_link(local, base_dir, mode, base_url)
+            if not link:
+                has_local = bool(local)
+                fb = _jar_fallback(jar_val, base_dir)
                 # 带 ;md5; 的 jar 必须校验一致，避免把同名不同域的旧文件指过去
                 if fb and (not sep or not tail or _md5_of(fb) == tail.strip().lower()):
-                    rel = _rel_link(fb, base_dir)
-            if rel:
-                setattr(s, "jar", f"{rel}{sep}{tail}" if sep else rel)
+                    has_local = True
+                    link, _rel, _abs = _ref_link(fb, base_dir, mode, base_url)
+                if not link and has_local:
+                    stat["fallback"] += 1
+                    stat["rejected"] += 1
+            if link:
+                # `;md5;` 是上游对内容的校验值：内容寻址后文件名变了，仍保留置尾能让客户端
+                # 校验一致；一旦实测内容 md5 与声明值不符（上游换版本/声明写错），必须剥掉，
+                # 否则客户端会认为文件损坏而不加载。
+                if sep and tail and _abs:
+                    actual = _md5_of(_abs)
+                    if actual and actual != tail.strip().lower():
+                        sep, tail = "", ""
+                setattr(s, "jar", f"{link}{sep}{tail}" if sep else link)
                 stat["jar"] += 1
-        # ---- api（只处理 js / py 脚本源）----
-        api_val = str(getattr(s, "api", "") or "")
+        # ---- api（只处理 api 本身是 .js/.py 文件的脚本源）----
+        api_val = str(getattr(s, "api", "") or "").strip()
         if api_val:
-            kind = str(add.get("probe_kind") or "")
+            api_path = urlparse(api_val).path.lower() if "://" in api_val else api_val.split("?")[0].lower()
+            is_file_api = api_path.endswith(".js") or api_path.endswith(".py")
+            kind = str(add.get("probe_kind") or "").lower()
             if kind not in ("js", "py"):
-                low = api_val.lower()
-                kind = "js" if ".js" in low else ("py" if ".py" in low else "")
-            if kind in ("js", "py"):
-                rel = _rel_link(_path_of_additional(add, kind), base_dir)
-                if rel:
-                    setattr(s, "api", rel)
+                kind = "js" if api_path.endswith(".js") else ("py" if api_path.endswith(".py") else "")
+            if kind in ("js", "py") and is_file_api:
+                local = _resolve_local(add, kind, api_val)
+                if local:
+                    stat["checked"] += 1
+                link, _rel, _abs = _ref_link(local, base_dir, mode, base_url)
+                if link:
+                    setattr(s, "api", link)
                     stat["api"] += 1
-        # ---- ext（附属规则/配置文件）----
+                elif local:
+                    stat["fallback"] += 1
+                    stat["rejected"] += 1
+        # ---- ext（只替换文件类后缀的链接，CMS 参数串/类名等一律不动）----
         ext_val = getattr(s, "ext", None)
         if isinstance(ext_val, str) and ext_val.strip():
             mapping = _ext_link_map(add)
             new_ext = ext_val
             hit = 0
             for url, path in mapping.items():
-                if url and url in new_ext:
-                    rel = _rel_link(path, base_dir)
-                    if rel:
-                        new_ext = new_ext.replace(url, rel)
-                        hit += 1
+                u = str(url or "").strip()
+                if not u or u not in new_ext:
+                    continue
+                suffix = os.path.splitext(urlparse(u).path.lower())[1]
+                if suffix not in _EXT_FILE_SUFFIXES:
+                    continue
+                # ext 优先用探测记账的 ext 路径（probe_ext/jar_ext），失效才按 ext 自身
+                # URL 去 spider/*/ext 认领；绝不借用 api 的 sha/jar_path。
+                local = _local_ok(path) or _resolve_local(add, "ext", u)
+                if local:
+                    stat["checked"] += 1
+                link, _rel, _abs = _ref_link(local, base_dir, mode, base_url)
+                if link:
+                    new_ext = new_ext.replace(u, link)
+                    hit += 1
+                elif local:
+                    stat["fallback"] += 1
+                    stat["rejected"] += 1
             if hit:
                 setattr(s, "ext", new_ext)
                 stat["ext"] += 1
         out.append(s)
     return out, stat
+
+
+def write_local_refs_report(report_path: str, rows: List[dict],
+                            dedup_sum: dict | None = None) -> str:
+    """导出本地引用校验报告（每个任务一行），返回写入路径。"""
+    if not rows:
+        return ""
+    lines = [
+        "# 本地引用校验报告",
+        "",
+        f"生成时间：{time.strftime('%Y-%m-%d %H:%M:%S')}",
+        "",
+        "| 任务 | 模式 | jar | api | ext | 回退上游URL | 校验拒绝 |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for r in rows:
+        lines.append(
+            f"| {r.get('task','')} | {r.get('mode','')} | {r.get('jar',0)} | {r.get('api',0)} | "
+            f"{r.get('ext',0)} | {r.get('fallback',0)} | {r.get('rejected',0)} |"
+        )
+    lines += [
+        "",
+        "说明：`回退上游URL` 是本地文件缺失/文件名不安全/越出发布树/base_url 缺失而保持原始地址的条目数；",
+        "`校验拒绝` 是「本地文件存在但引用校验未通过」的条目数（越界、非 ASCII、相对路径爬到 output 之外等）。",
+    ]
+    if dedup_sum:
+        lines += [
+            "",
+            "## 内容去重",
+            "",
+            f"- 唯一文件：{dedup_sum.get('unique', 0)} 个（按内容 sha256 去重后的真实占用）",
+            f"- 被多站共享：{dedup_sum.get('shared', 0)} 个",
+            f"- 合计引用：{dedup_sum.get('refs', 0)} 次",
+            f"- 实际体积：{dedup_sum.get('size_bytes', 0) / 1048576:.1f} MB，"
+            f"相对旧口径预计节省 {dedup_sum.get('saved_bytes', 0) / 1048576:.1f} MB",
+        ]
+    os.makedirs(os.path.dirname(report_path), exist_ok=True)
+    with open(report_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    return report_path
+

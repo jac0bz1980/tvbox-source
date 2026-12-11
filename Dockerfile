@@ -99,6 +99,7 @@ RUN mkdir -p /app/output/cache/spider_py_work \
              /app/output/spider/js/ext \
              /app/output/spider/jar/cache \
              /app/output/spider/jar/ext \
+             /app/output/spider/index \
              /app/output/tvbox /app/output/moontv \
     && python -m compileall -q /app/script /app/docker \
     && find /app/script /app/docker -name __pycache__ -type d -prune -exec rm -rf {} +
@@ -109,7 +110,9 @@ RUN cp -a /app/config /app/config.default
 # docker stop 走 SIGINT：主程序装了 SIGINT 处理器，能先回收 ffprobe 子进程再退出
 STOPSIGNAL SIGINT
 
-# once 单次 / schedule 定时；加 --http 可同时对外提供 output 静态文件
+# once 单次 / schedule 定时；加 --http 可同时对外提供静态文件服务
+# --http 的根目录固定为 /app/output（tvbox/*.json + spider/... 同一棵树），
+# url 档把 rewrite_base_url 配成 http://<host>:8000 即可被客户端直接拉取。
 # 入口是 docker/entrypoint.py：先补齐 config 初始文件 + 目录 + 自检，再 exec 到 script/main.py
 #（script/main.py 内部 sys.path.insert(0,".") 要求 CWD 为项目根 /app）
 ENTRYPOINT ["python", "/app/docker/entrypoint.py"]

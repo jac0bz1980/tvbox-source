@@ -12,3 +12,5 @@ beautifulsoup4>=4.12
 pyquery>=2.0
 # 无头浏览器嗅探（可选安装浏览器：python -m playwright install chrome）
 playwright>=1.45.0
+# 资源落盘文件名 <md5前8位>_<站名拼音>.ext 需要中文转拼音；缺失时代码会退回 URL 主机名
+pypinyin>=0.51.0

@@ -34,13 +34,15 @@ CMS 探测模块（第二层：深测活，只打标不剔除测速）：
     speed_*                        第三层写入的测速结果
 """
 from typing import List, Any, Optional, Dict, Tuple
+import copy
 import json
+import os
 import re
 import threading
 import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import requests
 
@@ -63,7 +65,8 @@ class CmsProbe(BaseProbe):
                  thread_pool: int = 4, speed_min_kbps: float = 300.0, open_speed_test: bool = True,
                  speed_min_ratio: float = 0.8, search_word: str = "爱", do_search: bool = True,
                  window_seconds: float = 8.0, speed_sample_limit: int = 0,
-                 av_category_keywords: Optional[List[str]] = None):
+                 av_category_keywords: Optional[List[str]] = None,
+                 shape_cache_path: str = "", shape_memory: bool = True):
         self.timeout = timeout
         self.connect_timeout = min(4, max(1, int(timeout)))
         self.ffprobe_timeout = ffprobe_timeout
@@ -84,6 +87,70 @@ class CmsProbe(BaseProbe):
         # list 响应缓存：api_url -> (text, latency)，镜像站大量复用同一地址
         self._list_cache: Dict[str, Tuple[str, float]] = {}
         self._list_lock = threading.Lock()
+        # 端点形状记忆：记录每个 API 上次成功的 detail 参数（ids/id）和 search 参数（wd/search），
+        # 下一轮先打已验证形状，成功即停；失败仍走完整兜底，不改变判定结果。
+        self.shape_memory = bool(shape_memory)
+        self.shape_cache_path = str(shape_cache_path or "")
+        self._shapes: Dict[str, Dict[str, str]] = {}
+        self._shape_lock = threading.Lock()
+        self._shape_dirty = False
+        if self.shape_memory and self.shape_cache_path:
+            self._load_shapes()
+
+    # ---------------- 端点形状记忆 ----------------
+    @staticmethod
+    def _shape_key(api_url: str) -> str:
+        try:
+            parts = urlsplit(api_url or "")
+            return f"{(parts.hostname or '').lower()}{parts.path}".rstrip("/")
+        except Exception:  # noqa: BLE001
+            return (api_url or "").lower()
+
+    def _load_shapes(self) -> None:
+        if not self.shape_cache_path:
+            return
+        try:
+            with open(self.shape_cache_path, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            if isinstance(raw, dict):
+                self._shapes = {
+                    str(k): {str(a): str(b) for a, b in (v or {}).items()}
+                    for k, v in raw.items() if isinstance(v, dict)
+                }
+        except FileNotFoundError:
+            return
+        except Exception as exc:  # noqa: BLE001
+            log_warn(f"[CmsProbe] 端点形状缓存读取失败，忽略: {type(exc).__name__}: {exc}")
+
+    def _shape_get(self, api_url: str, name: str, allowed: Tuple[str, ...]) -> str:
+        if not self.shape_memory:
+            return ""
+        with self._shape_lock:
+            val = (self._shapes.get(self._shape_key(api_url)) or {}).get(name, "")
+        return val if val in allowed else ""
+
+    def _shape_set(self, api_url: str, name: str, value: str) -> None:
+        if not self.shape_memory or not value:
+            return
+        key = self._shape_key(api_url)
+        with self._shape_lock:
+            row = self._shapes.setdefault(key, {})
+            if row.get(name) != value:
+                row[name] = value
+                self._shape_dirty = True
+
+    def _save_shapes(self) -> None:
+        if not (self.shape_memory and self.shape_cache_path and self._shape_dirty):
+            return
+        try:
+            os.makedirs(os.path.dirname(self.shape_cache_path) or ".", exist_ok=True)
+            tmp = self.shape_cache_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(self._shapes, f, ensure_ascii=False, sort_keys=True, indent=1)
+            os.replace(tmp, self.shape_cache_path)
+            self._shape_dirty = False
+        except Exception as exc:  # noqa: BLE001
+            log_warn(f"[CmsProbe] 端点形状缓存写入失败: {type(exc).__name__}: {exc}")
 
     # ---------------- 会话 ----------------
     def _session(self):
@@ -197,7 +264,13 @@ class CmsProbe(BaseProbe):
         """CMS 搜索级：`?wd=` / `?search=` 任一生效且能返回列表即通过。"""
         if not self.do_search:
             return False, "配置关闭 search"
+        # 形状记忆：上次成功的参数先打；失败仍回落到另一个参数
+        pref = self._shape_get(api_url, "search", ("wd", "search"))
+        params = [pref] if pref else []
         for p in ("wd", "search"):
+            if p not in params:
+                params.append(p)
+        for p in params:
             url = f"{api_url}{'&' if '?' in api_url else '?'}{p}={quote(word)}"
             try:
                 resp = self._get_with_retry(session, url, retries=1)
@@ -207,6 +280,7 @@ class CmsProbe(BaseProbe):
                 if flag == -1:
                     continue
                 if self._list_len(parsed, flag) > 0:
+                    self._shape_set(api_url, "search", p)
                     return True, f"search ok（{p}={word}）"
             except Exception as e:  # noqa: BLE001
                 log_warn(f"CMS search 探测异常 {api_url} param={p} err={str(e)[:100]}")
@@ -391,38 +465,46 @@ class CmsProbe(BaseProbe):
             if not vod_id:
                 self._mark(item, {"category": "fail"}, "list 无 vod_id")
                 return True, item, "", f"CMS list接口获取不到vod_id，保留并记 fail key={key}"
-            # ---- detail 接口，兼容 ids / id 两个参数 ----
+            # ---- detail 接口：兼容 ids / id；记忆上次成功的参数顺序，失败仍双参数兜底 ----
             sep = "&" if "?" in api_url else "?"
-            # ---- detail 接口：兼容 ids / id 两个参数；首条失败就换下一条片单 ----
             detail_type_flag = -1
             parsed_detail_data = None
             detail_parsed = False
             detail_text = ""
             resp_detail = None
             detail_attempts: List[Dict[str, Any]] = []
+            pref_param = self._shape_get(api_url, "detail", ("ids", "id"))
+            d_params = [pref_param] if pref_param else []
+            for p in ("ids", "id"):
+                if p not in d_params:
+                    d_params.append(p)
             for cand_id, cand_name, cand_play in (vod_cands or [(vod_id, vod_name, first_play_raw)]):
-                d_url = f"{api_url}{sep}ac=detail&ids={cand_id}"
-                r1 = self._get_with_retry(session, d_url, retries=1)
-                d_text = r1.text
-                src = "ids"
-                if r1.status_code != 200 or len(d_text) < 30:
-                    d_url2 = f"{api_url}{sep}ac=detail&id={cand_id}"
-                    r1 = self._get_with_retry(session, d_url2, retries=1)
+                for param in d_params:
+                    d_url = f"{api_url}{sep}ac=detail&{param}={cand_id}"
+                    try:
+                        r1 = self._get_with_retry(session, d_url, retries=1)
+                    except Exception as exc:  # noqa: BLE001
+                        detail_attempts.append({"vod_id": cand_id, "src": param,
+                                                "http": 0, "parsed": False, "has_play": False})
+                        log_warn(f"CMS detail 请求异常 key={key} param={param} err={str(exc)[:80]}")
+                        continue
                     d_text = r1.text
-                    src = "id"
-                t_flag, t_data = self._parse_response(d_text)
-                t_parsed = (t_flag != -1 and t_data is not None)
-                has_p = bool(self._first_play_url_any(t_data, t_flag)) if t_parsed else False
-                detail_attempts.append({"vod_id": cand_id, "src": src,
-                                        "http": r1.status_code, "parsed": t_parsed,
-                                        "has_play": has_p})
-                if not (t_parsed and has_p):
-                    continue   # 换下一条片单再试
-                detail_text, resp_detail = d_text, r1
-                detail_type_flag, parsed_detail_data = t_flag, t_data
-                detail_parsed = True
-                vod_id, vod_name, first_play_raw = cand_id, cand_name, cand_play
-                break
+                    t_flag, t_data = self._parse_response(d_text)
+                    t_parsed = (t_flag != -1 and t_data is not None)
+                    has_p = bool(self._first_play_url_any(t_data, t_flag)) if t_parsed else False
+                    detail_attempts.append({"vod_id": cand_id, "src": param,
+                                            "http": r1.status_code, "parsed": t_parsed,
+                                            "has_play": has_p})
+                    if r1.status_code != 200 or len(d_text) < 30 or not (t_parsed and has_p):
+                        continue
+                    detail_text, resp_detail = d_text, r1
+                    detail_type_flag, parsed_detail_data = t_flag, t_data
+                    detail_parsed = True
+                    vod_id, vod_name, first_play_raw = cand_id, cand_name, cand_play
+                    self._shape_set(api_url, "detail", param)
+                    break
+                if detail_parsed:
+                    break
             if vod_cands:
                 item.additional["detail_attempts"] = detail_attempts
             if not detail_parsed:
@@ -501,24 +583,71 @@ class CmsProbe(BaseProbe):
         valid_items: List[Any] = []
         http_executor: Optional[ThreadPoolExecutor] = None
         total = len(item_list)
+        # ---- 源级去重：同一 api（同 type）只真测活一次，其余站点克隆结论 ----
+        # 实测 153 个 CMS 站点只有 57 个唯一 api，重复站点的 list/detail/search 完全一样。
+        # key/name/ext 不参与归组，因为 CMS 探测只用 api；同 api 不同 type 需要分开（T4 透传）。
+        groups: Dict[str, List[Any]] = {}
+        for item in item_list:
+            api = normalize_url(getattr(item, "api", None)) or ""
+            if not api:
+                continue
+            gkey = f"{api.lower()}|{getattr(item, 'type', 0)}"
+            groups.setdefault(gkey, []).append(item)
+        reps: List[Any] = []
+        grouped_cnt = 0
+        seen_ids: set = set()
+        for members in groups.values():
+            reps.append(members[0])
+            for m in members:
+                seen_ids.add(id(m))
+            grouped_cnt += len(members) - 1
+        for item in item_list:
+            if id(item) not in seen_ids:
+                reps.append(item)
+                seen_ids.add(id(item))
+        if grouped_cnt:
+            log_info(f"[CmsProbe] 源级去重：{total} 站 → {len(reps)} 个唯一 api"
+                     f"（合并 {grouped_cnt} 站）")
         try:
-            log_info(f"CMS http 并发校验开始，待校验站点数: {total}，thread_pool={self.thread_pool}，"
+            log_info(f"CMS http 并发校验开始，待校验站点数: {len(reps)}（原始 {total}），"
+                     f"thread_pool={self.thread_pool}，"
                      f"连接超时={self.connect_timeout}s 读超时={self.timeout}s 不重试")
             http_executor = ThreadPoolExecutor(max_workers=self.thread_pool)
-            future_to_item = {http_executor.submit(self._worker_http_probe, item): item for item in item_list}
+            future_to_item = {http_executor.submit(self._worker_http_probe, item): item for item in reps}
+            # 代表站 → 同源站点列表（含代表自己），用于克隆结论
+            members_of = {id(m[0]): m for m in groups.values() if m}
             done = 0
             t0 = time.perf_counter()
             fail_cnt = 0
             for fut in as_completed(future_to_item):
+                rep_item = future_to_item[fut]
                 ok, item, play_sample_url, log_msg = fut.result()
                 done += 1
                 if log_msg:
                     fail_cnt += 1
                     log_warn(log_msg)
+                members = members_of.get(id(rep_item), [rep_item])
+                # 只测了代表站：把探测状态（additional/type/latency）克隆给同源站点
+                if isinstance(getattr(item, "additional", None), dict):
+                    for alias in members:
+                        if alias is item:
+                            continue
+                        if not isinstance(getattr(alias, "additional", None), dict):
+                            alias.additional = {}
+                        alias.additional.update(copy.deepcopy(item.additional))
+                        alias.additional["probe_shared"] = True
+                        alias.additional["probe_shared_from"] = str(getattr(item, "key", "") or "")
+                        if hasattr(item, "type"):
+                            alias.type = item.type
+                        if hasattr(item, "latency"):
+                            alias.latency = item.latency
+                        if hasattr(item, "resp_raw_text"):
+                            alias.resp_raw_text = item.resp_raw_text
                 if ok:
-                    valid_items.append((item, play_sample_url))
-                if done % 25 == 0 or done == total:
-                    log_info(f"[CmsProbe] http进度 {done}/{total}：通过={len(valid_items)} 失败={fail_cnt} "
+                    for alias in members:
+                        valid_items.append((alias, play_sample_url))
+                if done % 25 == 0 or done == len(reps):
+                    log_info(f"[CmsProbe] http进度 {done}/{len(reps)}：通过={len(valid_items)} 失败={fail_cnt} "
                              f"耗时={time.perf_counter() - t0:.1f}s")
         except KeyboardInterrupt:
             log_warn("\n⚠收到 Ctrl-C 中断信号，请求停止探测，ffprobe 子进程由全局 signal 处理器强制回收，请稍候……")
@@ -551,6 +680,7 @@ class CmsProbe(BaseProbe):
             lv[(o.additional or {}).get("probe_level", 0)] = lv.get((o.additional or {}).get("probe_level", 0), 0) + 1
         log_info(f"CMS 探测完成：输入={total} 存活={len(processed)} "
                  f"剔除={total - len(processed)} 等级分布={dict(sorted(lv.items(), reverse=True))}")
+        self._save_shapes()
         return processed
 
     def _parse_play_url_str(self, play_raw: str):

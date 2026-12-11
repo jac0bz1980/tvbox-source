@@ -30,7 +30,7 @@ services:
 
     # 单次执行示例：
     # command: ["--mode", "once"]
-    # 定时 + 同时提供 HTTP 静态服务：
+    # 定时 + 同时提供 HTTP 静态服务（根目录=output，订阅 http://<host>:8000/tvbox/tvbox.json）
     # command: ["--mode", "schedule", "--http", "--http-port", "8000"]
 
     ports:

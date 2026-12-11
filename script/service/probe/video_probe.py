@@ -33,6 +33,7 @@ from script.utils.url_safety import (
 )
 from script.service.probe import ffprobe_helper
 from script.service.probe import score
+from script.service.probe.sample_hub import get_hub
 from script.service.probe.ffprobe_helper import ffprobe_measure_speed, judge_speed
 
 # 页面里常见的播放地址形态：m3u8 / mp4 / flv；只做正则粗嗅探，不做完整解析
@@ -353,6 +354,14 @@ class VideoProbe:
         self.browser_sniffer = browser_sniffer
         self.browser_timeout = max(2.0, float(browser_timeout))
         self.parser_resolver = parser_resolver
+        # 阶段预算（monotonic deadline）：到点后仍在排队的站点标 budget_skipped，不判死
+        self.deadline: Optional[float] = None
+
+    def set_deadline(self, deadline: Optional[float]) -> None:
+        self.deadline = deadline
+
+    def _budget_over(self) -> bool:
+        return self.deadline is not None and time.monotonic() >= self.deadline
 
     # ---------------- 素材解析 ----------------
     _KIND_RANK = {"direct": 0, "stream": 0, "html": 1, "parse": 2, "token": 2, "cloud": 4, "p2p": 4}
@@ -426,9 +435,12 @@ class VideoProbe:
         if not self.sniff:
             return page, "play", ""
         stats: dict = {}
-        got = sniff_media_url(page, self.sniff_timeout, stats=stats,
-                              browser_sniffer=self.browser_sniffer,
-                              browser_timeout=self.browser_timeout)
+        hub = get_hub()
+        got = hub.sniff(page, self.sniff_timeout, stats=stats,
+                        browser_sniffer=self.browser_sniffer,
+                        browser_timeout=self.browser_timeout)
+        if stats.get("cache_hit"):
+            extra["sniff_cache_hit"] = True
         extra["sniff_attempt"] = True
         extra["sniff_pages"] = int(extra.get("sniff_pages") or 0) + stats.get("pages", 0)
         if stats.get("browser_attempt"):
@@ -468,6 +480,12 @@ class VideoProbe:
         extra = getattr(item, "additional", None)
         if extra is None:
             return item, "no_additional"
+        # 阶段预算到点：排队中的站点直接标跳过，不判死（导出视为未测速放行）
+        if self._budget_over():
+            extra["speed_status"] = "budget_skipped"
+            extra["budget_skipped"] = True
+            extra["video_ok"] = False
+            return item, "budget_skipped"
         # 每轮先清掉旧测速字段，避免上次 speed_kbps 残留让失败站点继续过阈值。
         for key in list(extra.keys()):
             if key.startswith("speed_") or key == "video_ok":
@@ -494,10 +512,9 @@ class VideoProbe:
                 records.append({"url": url, "status": "private_url", "msg": "私网/本地播放地址"})
                 continue
             try:
-                res = ffprobe_measure_speed(
-                    url, timeout_total=self.ffprobe_timeout,
+                res = get_hub().measure_speed(
+                    url, headers=headers, timeout_total=self.ffprobe_timeout,
                     window_seconds=self.window_seconds, min_samples=self.min_samples,
-                    headers=headers,
                 )
             except Exception as e:  # noqa: BLE001
                 records.append({"url": url, "status": "error", "msg": str(e)[:120]})
@@ -654,4 +671,7 @@ class VideoProbe:
                  f"嗅探命中={sniff_hit}/{sniff_att}({rate:.1f}%)")
         if top:
             log_info("VideoProbe 失败原因 TOP: " + "; ".join(f"{k}({v})" for k, v in top))
+        if stats.get("budget_skipped"):
+            log_info(f"VideoProbe 阶段预算到点：跳过 {stats['budget_skipped']} 站（标 budget_skipped）")
+        log_info(get_hub().summary())
         return items

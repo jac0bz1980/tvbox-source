@@ -36,6 +36,24 @@ FFPROBE_WINDOW_DEFAULT = 8.0
 FFPROBE_MIN_SAMPLES_DEFAULT = 4
 
 
+def _norm_rewrite_mode(raw: str) -> str:
+    """把 [other] rewrite_local_path 归一化成三档：false / relative / url。
+
+    - false / 0 / off / none → 不改写（保留上游 URL）
+    - true / 1 / relative / local → 相对路径（../spider/...，要求发布目录同构）
+    - url / absolute / remote → 绝对地址（rewrite_base_url + /spider/...，兼容性最好）
+    未知值一律按 false 处理，避免把站点改坏。
+    """
+    v = str(raw or "").strip().lower()
+    if v in ("false", "0", "no", "off", "none", "disable", "disabled", ""):
+        return "false"
+    if v in ("true", "1", "yes", "on", "relative", "rel", "local", "path"):
+        return "relative"
+    if v in ("url", "absolute", "abs", "remote", "http", "https"):
+        return "url"
+    return "false"
+
+
 def _inner_load_blacklist(file_path: str) -> Set[str]:
     """读取 blacklist.txt，# 开头为注释，返回字符串集合。"""
     bl_set: Set[str] = set()
@@ -150,6 +168,8 @@ def load_app_settings() -> AppSettings:
     k4_min_width = cfg.getint(sec_probe, "4k_min_width", fallback=3000)
     k4_max_lines = cfg.getint(sec_probe, "4k_max_lines", fallback=2)
     k4_sample_limit = cfg.getint(sec_probe, "4k_sample_limit", fallback=40)
+    k4_fair_rotation = cfg.getboolean(sec_probe, "4k_fair_rotation", fallback=True)
+    k4_line_rotation = cfg.getboolean(sec_probe, "4k_line_rotation", fallback=True)
     # 4K 只按片名搜索探测；CMS/T4 remote、py/js 支持，jar/direct 不适用
     k4_title_probe = cfg.getboolean(sec_probe, "4k_title_probe", fallback=True)
     k4_title_raw = cfg.get(sec_probe, "4k_test_titles", fallback="")
@@ -188,10 +208,40 @@ def load_app_settings() -> AppSettings:
     probe_cache_same_site_ttl_hours = cfg.getint(sec_probe, "cache_same_site_ttl_hours", fallback=0)
     probe_cache_speed_ttl_hours = cfg.getint(sec_probe, "cache_speed_ttl_hours", fallback=24)
     probe_cache_k4_ttl_hours = cfg.getint(sec_probe, "cache_4k_ttl_hours", fallback=168)
+    # 效率（第五十批）：源级去重 + 失败负缓存 + CMS 端点形状记忆
+    probe_source_dedupe = cfg.getboolean(sec_probe, "source_dedupe", fallback=True)
+    probe_negative_perm_hours = cfg.getint(
+        sec_probe, "negative_cache_permanent_hours", fallback=168)
+    probe_negative_backoff_hours = cfg.getint(
+        sec_probe, "negative_cache_backoff_hours", fallback=3)
+    cms_shape_memory = cfg.getboolean(sec_probe, "cms_shape_memory", fallback=True)
+    # 效率与调度（第五十一批）：样本共享 / IO-CPU 分离 / 阶段预算
+    sample_share = cfg.getboolean(sec_probe, "sample_share", fallback=True)
+    sample_share_ttl_minutes = cfg.getint(sec_probe, "sample_share_ttl_minutes", fallback=720)
+    io_thread_pool = cfg.getint(sec_probe, "io_thread_pool", fallback=0)
+    cpu_thread_pool = cfg.getint(sec_probe, "cpu_thread_pool", fallback=0)
+    sec_budget = "budget"
+    budget_enabled = False
+    budget_total_minutes = 0.0
+    budget_script_minutes = 0.0
+    budget_video_minutes = 0.0
+    budget_4k_minutes = 0.0
+    budget_history = True
+    if cfg.has_section(sec_budget):
+        budget_enabled = cfg.getboolean(sec_budget, "enabled", fallback=False)
+        budget_total_minutes = cfg.getfloat(sec_budget, "total_minutes", fallback=0.0)
+        budget_script_minutes = cfg.getfloat(sec_budget, "script_minutes", fallback=0.0)
+        budget_video_minutes = cfg.getfloat(sec_budget, "video_minutes", fallback=0.0)
+        budget_4k_minutes = cfg.getfloat(sec_budget, "4k_minutes", fallback=0.0)
+        budget_history = cfg.getboolean(sec_budget, "record_history", fallback=True)
     # -------- [other] 其他开关 --------
     sec_other = "other"
     alias_add_type_suffix = cfg.getboolean(sec_other, "alias_add_type_suffix", fallback=True)
-    rewrite_local_path = cfg.getboolean(sec_other, "rewrite_local_path", fallback=False)
+    # 本地路径改写三档：false / relative / url（true 兜底映射为 relative，兼容旧配置）
+    rewrite_local_path = _norm_rewrite_mode(cfg.get(sec_other, "rewrite_local_path", fallback="false"))
+    rewrite_base_url = cfg.get(sec_other, "rewrite_base_url", fallback="").strip().rstrip("/")
+    # 内容寻址去重（第四十三批）：同字节资源只存一份；GC 连续 N 轮未引用才删
+    asset_gc_rounds = cfg.getint(sec_other, "asset_gc_rounds", fallback=2)
     av_category_raw = cfg.get(sec_other, "av_category_keywords", fallback="").strip()
     av_category_keywords = [x.strip() for x in av_category_raw.replace("，", ",").split(",") if x.strip()]
     # -------- 读取黑名单 --------
@@ -246,6 +296,8 @@ def load_app_settings() -> AppSettings:
         k4_min_width=k4_min_width,
         k4_max_lines=k4_max_lines,
         k4_sample_limit=k4_sample_limit,
+        k4_fair_rotation=k4_fair_rotation,
+        k4_line_rotation=k4_line_rotation,
         k4_title_probe=k4_title_probe,
         k4_test_titles=k4_test_titles,
         k4_title_recent_years=k4_title_recent_years,
@@ -266,6 +318,20 @@ def load_app_settings() -> AppSettings:
         probe_cache_same_site_ttl_hours=probe_cache_same_site_ttl_hours,
         probe_cache_speed_ttl_hours=probe_cache_speed_ttl_hours,
         probe_cache_k4_ttl_hours=probe_cache_k4_ttl_hours,
+        probe_source_dedupe=probe_source_dedupe,
+        probe_negative_perm_hours=probe_negative_perm_hours,
+        probe_negative_backoff_hours=probe_negative_backoff_hours,
+        cms_shape_memory=cms_shape_memory,
+        sample_share=sample_share,
+        sample_share_ttl_minutes=sample_share_ttl_minutes,
+        io_thread_pool=io_thread_pool,
+        cpu_thread_pool=cpu_thread_pool,
+        budget_enabled=budget_enabled,
+        budget_total_minutes=budget_total_minutes,
+        budget_script_minutes=budget_script_minutes,
+        budget_video_minutes=budget_video_minutes,
+        budget_4k_minutes=budget_4k_minutes,
+        budget_history=budget_history,
         blacklist_set=blacklist_set,
         tz=tz,
         update_mode=update_mode,
@@ -296,6 +362,8 @@ def load_app_settings() -> AppSettings:
         download_host_limit=download_host_limit,
         alias_add_type_suffix=alias_add_type_suffix,
         rewrite_local_path=rewrite_local_path,
+        rewrite_base_url=rewrite_base_url,
+        asset_gc_rounds=max(0, asset_gc_rounds),
         av_category_keywords=av_category_keywords,
     )
     return settings

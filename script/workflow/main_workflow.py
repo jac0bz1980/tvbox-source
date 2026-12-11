@@ -25,12 +25,15 @@ from script.service.probe.official_parser import (OfficialParserResolver,
                                                   declared_platform_parsers)
 from script.service.probe import download_helper
 from script.service.probe.probe_cache import ProbeCache
+from script.service.probe.sample_hub import get_hub
+from script.service.stage_budget import StageBudget
 from script.service.export import ExportManager, TvBoxExporter, MoonTvExporter, AvExporter
 from script.model.site_model import CspSite, CmsSite
 from script.model.live_model import LiveItem
 from script.model.parse_model import ParseItem
 from script.model.extra_model import AdsItem, RulesItem, DohItem, FlagsItem
 from script.utils.log_helper import log_info, log_warn, log_error
+from script.utils.dedup_identity import dedupe_models, reset_stats, summary_lines as dedup_summary_lines
 from script.utils.browser_sniffer import get_browser_sniffer
 from script.service.probe import sample_health
 import os
@@ -167,9 +170,39 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
     职责：组装参数、调用 service manager、统计计数、组装全局模型块。
     """
     wr = WorkflowRunResult()
+    # 集合身份去重统计从零开始（每次运行一份，导出结束后统一打印）
+    reset_stats()
     output_dir = Path(app_settings.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     wr.output_dir = str(output_dir.absolute())
+    # 样本共享中心 + IO/CPU 并发分离（第五十一批）：一次运行内同 URL 的嗅探/测速/4K 元数据/接口
+    # 结果只做一次；IO 槽与 CPU 槽分开配额度，避免慢 HTTP 与 ffprobe 互抢并发。
+    hub = get_hub(enabled=app_settings.sample_share,
+                  ttl_minutes=app_settings.sample_share_ttl_minutes)
+    hub.configure_concurrency(
+        io_limit=app_settings.io_thread_pool or app_settings.thread_pool,
+        cpu_limit=app_settings.cpu_thread_pool or app_settings.thread_pool,
+    )
+    # 阶段预算与历史收益（可选）：默认关闭，开启后按 [budget] 限额并记录各阶段 ROI
+    budget = StageBudget(
+        path=str(output_dir / "cache" / "stage_stats.json"),
+        enabled=app_settings.budget_enabled,
+        total_minutes=app_settings.budget_total_minutes,
+        stage_minutes={
+            "script_probe": app_settings.budget_script_minutes,
+            "video": app_settings.budget_video_minutes,
+            "4k": app_settings.budget_4k_minutes,
+        },
+        history=app_settings.budget_history,
+    )
+    budget.start_run()
+    if app_settings.budget_enabled:
+        log_info("阶段预算：开启 "
+                 f"总时长={app_settings.budget_total_minutes or '不限'}分钟 "
+                 f"script={app_settings.budget_script_minutes or '不限'} "
+                 f"video={app_settings.budget_video_minutes or '不限'} "
+                 f"4k={app_settings.budget_4k_minutes or '不限'}")
+    log_info(budget.summary())
     probe_cache = ProbeCache(
         output_dir / "cache" / "probe_cache.jsonl",
         ttl_hours=app_settings.probe_cache_ttl_hours,
@@ -179,6 +212,8 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         speed_ttl_hours=app_settings.probe_cache_speed_ttl_hours,
         k4_ttl_hours=app_settings.probe_cache_k4_ttl_hours,
         video_only_cms=app_settings.video_only_cms,
+        negative_permanent_hours=app_settings.probe_negative_perm_hours,
+        negative_backoff_hours=app_settings.probe_negative_backoff_hours,
     )
 
     log_info("========== [1] 爬虫阶段 ==========")
@@ -364,8 +399,10 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         window_seconds=app_settings.ffprobe_window,
         open_speed_test=app_settings.open_speed_test,
         av_category_keywords=app_settings.av_category_keywords,
+        shape_cache_path=str(output_dir / "cache" / "cms_shapes.json"),
+        shape_memory=app_settings.cms_shape_memory,
     ))
-    pm.register("script_probe", ScriptProbe(
+    script_probe = ScriptProbe(
         exec_timeout=app_settings.script_probe_timeout,
         workers=app_settings.thread_pool,
         do_search=app_settings.script_probe_search,
@@ -377,7 +414,9 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         retry_timeout=app_settings.script_probe_retry_timeout,
         batch_size=app_settings.script_probe_batch_size,
         drpy2_fallback=app_settings.script_probe_drpy2_fallback,
-    ))
+        source_dedupe=app_settings.probe_source_dedupe,
+    )
+    pm.register("script_probe", script_probe)
     parse_probe = ParseProbe(
         timeout=app_settings.PARSE_TEST_TIMEOUT,
         workers=app_settings.parse_thread_pool,
@@ -408,7 +447,7 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         parser_resolver=parser_resolver,
     ))
     # 第三层：视频直链测速（统一开关，只打标不剔除）
-    pm.register("video", VideoProbe(
+    video_probe = VideoProbe(
         ffprobe_timeout=app_settings.FFPROBE_RUN_TIMEOUT,
         window_seconds=app_settings.ffprobe_window,
         min_samples=app_settings.ffprobe_min_samples,
@@ -423,9 +462,10 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         browser_sniffer=browser,
         browser_timeout=app_settings.browser_sniff_timeout,
         parser_resolver=parser_resolver,
-    ))
+    )
+    pm.register("video", video_probe)
     # 4K 线路探测（仅 probe_level>=700）
-    pm.register("4k", FourKProbe(
+    fourk_probe = FourKProbe(
         thread_pool=app_settings.k4_thread_pool,
         timeout=app_settings.k4_timeout,
         min_width=app_settings.k4_min_width,
@@ -449,7 +489,11 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         last_fallback=app_settings.k4_last_fallback,
         exclude_cms=app_settings.k4_exclude_cms,
         line_exclude_keywords=app_settings.k4_line_exclude_keywords,
-    ))
+        fair_rotation=app_settings.k4_fair_rotation,
+        line_rotation=app_settings.k4_line_rotation,
+        cursor_path=str(output_dir / "cache" / "k4_cursor.json"),
+    )
+    pm.register("4k", fourk_probe)
 
     # 3.1/3.2/3.3 三段互不依赖：CMS 深测与 csp→jar 链路并行。
     # csp 只需 filtered_csp，jar 只依赖 csp 结果，cms 完全不依赖两者；
@@ -516,11 +560,16 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         _resolve_cms_official_pages, _resolve_sites, parser_resolver,
         app_settings.PARSE_TEST_TIMEOUT)
 
+    script_probe.set_deadline(budget.start_stage("script_probe"))
     if t4_sites:
         stage_ret = pm.run_all({"script_probe": jar_ret, "t4": t4_sites}, parallel=True)
         probed_csp: List[CspSite] = stage_ret["script_probe"]
     else:
         probed_csp = pm.run_all({"script_probe": jar_ret})["script_probe"]
+    # 阶段收益：脚本阶段以 probe_level>=700 的真可用站计
+    _script_ok = sum(1 for s in (probed_csp or [])
+                     if int((getattr(s, "additional", None) or {}).get("probe_level") or 0) >= 700)
+    budget.finish_stage("script_probe", useful=_script_ok)
 
     try:
         _resolve_future.result()
@@ -576,22 +625,103 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         and bool(video_ids) and bool(k4_ids)
         and not (video_ids & k4_ids)
     )
-    if can_parallel:
+
+    def _mark_stage_skipped(sites: List[Any], stage: str) -> int:
+        """预算裁掉某阶段时，给目标站写跳过标记（不判死、不删站）。"""
+        n = 0
+        for site in sites:
+            extra = getattr(site, "additional", None)
+            if extra is None:
+                continue
+            if stage == "video" and not _video_target(site):
+                continue
+            if stage == "4k" and not _k4_target(site):
+                continue
+            if stage == "video":
+                extra["speed_status"] = "budget_skipped"
+                extra["video_ok"] = False
+            else:
+                extra["4k_status"] = "budget_skipped"
+                extra["4k_verdict"] = "skipped"
+                extra["is_4k"] = False
+            extra["budget_skipped"] = True
+            extra["budget_stage"] = stage
+            n += 1
+        return n
+
+    # 阶段顺序按历史 ROI 排（有预算时）：先跑收益高的阶段，跑不完的尾部直接跳过。
+    optional = ["video", "4k"]
+    planned = budget.plan_optional(optional) if budget.enabled else optional
+    if budget.enabled and set(planned) != set(optional):
+        log_info(f"阶段预算：按历史收益排序={planned}，跳过={[s for s in optional if s not in planned]}")
+    if "video" not in planned and speed_sites:
+        n = _mark_stage_skipped(speed_sites, "video")
+        log_info(f"阶段预算：视频测速整段跳过（{n} 站标 budget_skipped）")
+        speed_sites = []
+    if "4k" not in planned and k4_sites:
+        n = _mark_stage_skipped(k4_sites, "4k")
+        log_info(f"阶段预算：4K 整段跳过（{n} 站标 budget_skipped）")
+        k4_sites = []
+
+    video_useful = [0]
+    k4_useful = [0]
+
+    def _run_video() -> None:
+        video_probe.set_deadline(budget.start_stage("video"))
+        pm.run_all({"video": speed_sites})
+        video_useful[0] = sum(
+            1 for s in speed_sites
+            if str((getattr(s, "additional", None) or {}).get("speed_status") or "") == "ok")
+        budget.finish_stage("video", useful=video_useful[0])
+
+    def _run_4k() -> None:
+        fourk_probe.set_deadline(budget.start_stage("4k"))
+        pm.run_all({"4k": k4_sites})
+        k4_useful[0] = sum(
+            1 for s in k4_sites
+            if (getattr(s, "additional", None) or {}).get("is_4k") is True)
+        budget.finish_stage("4k", useful=k4_useful[0])
+
+    if can_parallel and set(planned) == set(optional):
         log_info(f"视频测速与 4K 目标不重叠，并行执行：video={len(video_ids)} 4k={len(k4_ids)}")
+        video_probe.set_deadline(budget.start_stage("video"))
+        fourk_probe.set_deadline(budget.start_stage("4k"))
         pm.run_all({"video": speed_sites, "4k": k4_sites}, parallel=True)
+        video_useful[0] = sum(
+            1 for s in speed_sites
+            if str((getattr(s, "additional", None) or {}).get("speed_status") or "") == "ok")
+        k4_useful[0] = sum(
+            1 for s in k4_sites
+            if (getattr(s, "additional", None) or {}).get("is_4k") is True)
+        budget.finish_stage("video", useful=video_useful[0])
+        budget.finish_stage("4k", useful=k4_useful[0])
     else:
-        if speed_sites:
-            pm.run_all({"video": speed_sites})
-        if k4_sites:
-            pm.run_all({"4k": k4_sites})
+        for stage in [s for s in budget.order(["video", "4k"]) if s in planned]:
+            if stage == "video" and speed_sites:
+                _run_video()
+            elif stage == "4k" and k4_sites:
+                _run_4k()
+    budget.save()
+    log_info(budget.summary())
+    log_info(hub.summary())
     if speed_refresh or k4_refresh:
         log_info(f"缓存分层刷新：测速={len(speed_refresh)} 4K={len(k4_refresh)}")
     # 探测结果入库：本轮探测到的站点覆盖核心时间戳；分层刷新只更新时间戳，不动核心结果。
     probe_cache.absorb(probed_csp, probed_cms)
     probe_cache.absorb_layers(speed_refresh, "speed")
     probe_cache.absorb_layers(k4_refresh, "4k")
-    probed_csp = list(probed_csp) + list(reused_csp)
-    probed_cms = list(probed_cms) + list(reused_cms)
+    # 本轮探测结果 + 缓存复用结果：合并前再按内容身份去重一次（评分高者保留），
+    # 否则同一 key 会从“真探测”和“缓存复用”两条路各进一次
+    merged_csp = dedupe_models(list(probed_csp) + list(reused_csp),
+                               prefer="best", track=False)
+    merged_cms = dedupe_models(list(probed_cms) + list(reused_cms),
+                               prefer="best", track=False)
+    if (len(merged_csp) != len(probed_csp) + len(reused_csp)
+            or len(merged_cms) != len(probed_cms) + len(reused_cms)):
+        log_info(f"探测后身份合并：csp {len(probed_csp) + len(reused_csp)}→{len(merged_csp)}，"
+                 f"cms {len(probed_cms) + len(reused_cms)}→{len(merged_cms)}")
+    probed_csp = merged_csp
+    probed_cms = merged_cms
     probe_cache.save()
     log_info(probe_cache.summary())
     wr.probed_cms_count = len(probed_cms)
@@ -624,6 +754,8 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
             "alias_txt_path": app_settings.alias_txt_path,
             "alias_add_type_suffix": app_settings.alias_add_type_suffix,
             "rewrite_local_path": app_settings.rewrite_local_path,
+            "rewrite_base_url": app_settings.rewrite_base_url,
+            "asset_gc_rounds": app_settings.asset_gc_rounds,
             "av_category_keywords": app_settings.av_category_keywords,
         },
     }

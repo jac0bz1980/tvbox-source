@@ -41,6 +41,8 @@ ScriptProbe —— py / js 脚本源"真测活"探针（基于 vendored spider-d
 from __future__ import annotations
 
 import contextlib
+import copy
+import hashlib
 import io
 import os
 import threading
@@ -358,7 +360,7 @@ class ScriptProbe(BaseProbe):
                  enable_py: bool = True, enable_js: bool = False,
                  parser_resolver=None, retry_on_timeout: bool = True,
                  retry_timeout: int = 90, batch_size: int = 6,
-                 drpy2_fallback: str = ""):
+                 drpy2_fallback: str = "", source_dedupe: bool = True):
         self.exec_timeout = exec_timeout
         self.workers = max(1, workers)
         self.do_search = do_search
@@ -384,6 +386,20 @@ class ScriptProbe(BaseProbe):
         # 同 URL 本轮只下一次（drpy2.min.js 这类驱动被上百站点共用，并发准备时会重复请求）
         self._dl_locks: Dict[str, threading.Lock] = {}
         self._dl_lock_guard = threading.Lock()
+        # 源级去重：同一份驱动 + 同一份 ext 的站点行为完全一致，只真测活一次，
+        # 其余站点克隆探测结论（key/name 等展示字段仍各自保留）。
+        # 关闭时退回"每站各测一次"的老行为，便于 A/B 对比准确率。
+        self.source_dedupe = bool(source_dedupe)
+        self._sha_cache: Dict[str, str] = {}
+        self._sha_lock = threading.Lock()
+        # 阶段预算 deadline（monotonic）：到点后未派发的分片标 budget_skipped，不判死
+        self.deadline: Optional[float] = None
+
+    def set_deadline(self, deadline: Optional[float]) -> None:
+        self.deadline = deadline
+
+    def _budget_over(self) -> bool:
+        return self.deadline is not None and time.monotonic() >= self.deadline
 
     def _url_lock(self, url: str) -> threading.Lock:
         with self._dl_lock_guard:
@@ -392,6 +408,44 @@ class ScriptProbe(BaseProbe):
                 lk = threading.Lock()
                 self._dl_locks[url] = lk
             return lk
+
+    # ---------------- 源级去重 ----------------
+    def _file_sha(self, path: str) -> str:
+        """驱动文件的 sha256（带进程内缓存，同路径只算一次）。"""
+        if not path:
+            return ""
+        with self._sha_lock:
+            hit = self._sha_cache.get(path)
+        if hit is not None:
+            return hit
+        digest = ""
+        try:
+            h = hashlib.sha256()
+            with open(path, "rb") as f:
+                for block in iter(lambda: f.read(1 << 20), b""):
+                    h.update(block)
+            digest = h.hexdigest()
+        except OSError:
+            digest = ""
+        with self._sha_lock:
+            self._sha_cache[path] = digest
+        return digest
+
+    def _source_key(self, task: Tuple[int, CspSite, dict, str, bool, str]) -> str:
+        """把"行为等价"的站点归成一组：驱动内容 sha + ext 规则 + api query。
+
+        站点 key/name/播放器展示字段不参与指纹，因为它们不影响脚本行为；
+        api 的 query 可能带站点专属参数（?site=xx），必须保留；
+        jar 只影响 csp_jar（脚本源不用），ext 内容不同就是不同规则，不能合并。
+        """
+        idx, site, site_dict, local_path, from_cache, kind = task
+        sha = self._file_sha(local_path)
+        api = str(site_dict.get("api") or "")
+        query = api.split("?", 1)[1] if "?" in api else ""
+        ext = _normalize_ext(getattr(site, "ext", "") or "")
+        raw = "|".join((kind or "", sha, str(site_dict.get("jar") or ""), query,
+                        ext, str(site_dict.get("searchable")), str(site_dict.get("api_base") or "")))
+        return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
     # ---------------- 站点识别 ----------------
     @staticmethod
@@ -1153,6 +1207,42 @@ class ScriptProbe(BaseProbe):
         log_info(f"[ScriptProbe] 待真测活={len(tasks)}（js跳过={prog['skip_js']} py跳过={prog['skip_py']}），"
                  f"并发={self.workers}，单源超时={self.exec_timeout}s，搜索级={self.do_search}")
 
+        # ---- 源级去重：同一份驱动内容 + 同一份 ext 规则只真测活一次 ----
+        # 443 个站点共用 b3b92c04_drpy2.js，但每个站的 ext 规则不同 → 按 (驱动 sha, ext) 归组；
+        # 同组站点行为完全一致，探测结论直接克隆，key/name 仍各自保留。
+        alias_map: Dict[int, List[int]] = {}
+        rep_tasks = tasks
+        if self.source_dedupe and tasks:
+            groups: Dict[str, Tuple[int, Any]] = {}
+            alias_rep: Dict[int, int] = {}
+            rep_tasks = []
+            for t in tasks:
+                gkey = self._source_key(t)
+                hit = groups.get(gkey)
+                if hit is None:
+                    groups[gkey] = (t[0], t[1])
+                    rep_tasks.append(t)
+                else:
+                    alias_rep[t[0]] = hit[0]
+            for aidx, ridx in alias_rep.items():
+                alias_map.setdefault(ridx, []).append(aidx)
+            log_info(f"[ScriptProbe] 源级去重：{len(tasks)} 站 → {len(rep_tasks)} 个唯一源"
+                     f"（合并 {len(alias_rep)} 站，按驱动 sha + ext 规则归组）")
+
+        def _fanout(rep_idx: int, rep_site: Any) -> None:
+            """把代表站的探测结论克隆给同源站点（只复制 additional，展示字段各自保留）。"""
+            for aidx in alias_map.get(rep_idx, ()):
+                alias = item_list[aidx]
+                if not isinstance(alias, CspSite):
+                    continue
+                src_add = getattr(rep_site, "additional", None)
+                if isinstance(src_add, dict):
+                    alias.additional.update(copy.deepcopy(src_add))
+                    alias.additional["probe_shared"] = True
+                    alias.additional["probe_shared_from"] = str(getattr(rep_site, "key", "") or "")
+                    out[aidx] = alias
+
+
         def _is_slow(t) -> bool:
             """上一轮超时/接近超时的源单独跑，避免拖长整批。"""
             site = t[1]
@@ -1167,6 +1257,8 @@ class ScriptProbe(BaseProbe):
 
         def _job(chunk):
             """跑一批：批内逐站回传；超时/未开始的站用单站进程补一次（含低配复测）。"""
+            if self._budget_over():
+                return [(t[0], t[1], None, "budget_skipped", t[3], t[4], t[5]) for t in chunk]
             pos_map = {i: t for i, t in enumerate(chunk)}
             reps = self._run_chunk([(i, t[2]) for i, t in enumerate(chunk)])
             out_rows = []
@@ -1194,17 +1286,26 @@ class ScriptProbe(BaseProbe):
             done = 0
             ok_cnt = fail_cnt = 0
             probe_t0 = time.perf_counter()
-            # 分组：慢源/上轮超时源各自单站，其余按 batch_size 打包
-            slow = [t for t in tasks if _is_slow(t)]
-            fast = [t for t in tasks if not _is_slow(t)]
+            # 分组：慢源/上轮超时源各自单站，其余按 batch_size 打包（只打包代表站）
+            slow = [t for t in rep_tasks if _is_slow(t)]
+            fast = [t for t in rep_tasks if not _is_slow(t)]
+            # 同驱动批处理：把驱动文件 sha 相同的站点排在一起，再按 batch_size 打包。
+            # 一个子进程连续跑同驱动站点时，runner 的 libcache/驱动本地缓存已经热了，
+            # Node 模块解析不必每个站重走一遍（跨进程仍各自加载，见文档说明）。
+            drv_groups: Dict[str, list] = {}
+            for t in fast:
+                dkey = self._file_sha(t[3]) or f"path:{t[3]}"
+                drv_groups.setdefault(dkey, []).append(t)
+            fast = [t for group in drv_groups.values() for t in group]
             chunks: list[list] = [[t] for t in slow]
             if self.batch_size > 1:
                 for i in range(0, len(fast), self.batch_size):
                     chunks.append(fast[i:i + self.batch_size])
             else:
                 chunks.extend([[t] for t in fast])
-            log_info(f"[ScriptProbe] 真测活分片：{len(tasks)} 站 → {len(chunks)} 个子进程"
-                     f"（批量={self.batch_size}，单站慢源={len(slow)}），并发={self.workers}")
+            log_info(f"[ScriptProbe] 真测活分片：{len(rep_tasks)} 个唯一源 → {len(chunks)} 个子进程"
+                     f"（批量={self.batch_size}，单站慢源={len(slow)}，同驱动组={len(drv_groups)}），"
+                     f"并发={self.workers}")
             with ThreadPoolExecutor(max_workers=self.workers) as ex:
                 futures = [ex.submit(_job, c) for c in chunks]
                 for fut in as_completed(futures):
@@ -1216,6 +1317,13 @@ class ScriptProbe(BaseProbe):
                         continue
                     for (idx, site, rep, msg, local_path, from_cache, kind) in rows:
                         done += 1
+                        if rep is None and "budget_skipped" in (msg or ""):
+                            site.additional["probe_status"] = "budget_skipped"
+                            site.additional["probe_msg"] = "阶段预算到点，未派发"
+                            site.additional["budget_skipped"] = True
+                            tested_ids.add(id(site))
+                            out[idx] = site
+                            continue
                         if rep is None:
                             fail_cnt += 1
                             is_timeout = "timeout" in (msg or "")
@@ -1227,6 +1335,7 @@ class ScriptProbe(BaseProbe):
                             tested_ids.add(id(site))
                             log_warn(f"[ScriptProbe] {site.key} 失败: {msg}")
                             out[idx] = site
+                            _fanout(idx, site)
                             continue
                         ok_cnt += 1
 
@@ -1238,17 +1347,22 @@ class ScriptProbe(BaseProbe):
                         # 桌面引擎对它只有结构级能力，若按 grade 卡落盘，js 目录会长期空空如也。
                         if from_cache and local_path and os.path.isfile(local_path):
                             if kind == "js":
-                                final = asset_store.copy_to_final(
+                                final, _reused = asset_store.store_asset(
                                     local_path, SPIDER_JS_ROOT,
-                                    asset_store.filename_of(
-                                        (getattr(site, "api", "") or "").strip(), os.path.basename(local_path)),
+                                    (getattr(site, "api", "") or "").strip(),
+                                    getattr(site, "name", "") or site.key, ".js",
+                                    meta=site.additional,
                                 )
                                 if final:
                                     site.additional["js_path"] = final
                             elif grade in GOOD_GRADES:
-                                # 复制而非移动：cache 保留，24h 内同 URL 下一轮免下载
-                                final = asset_store.copy_to_final(
-                                    local_path, SPIDER_PY_FINAL_ROOT, os.path.basename(local_path))
+                                # 复制/复用而非移动：cache 保留，24h 内同 URL 下一轮免下载
+                                final, _reused = asset_store.store_asset(
+                                    local_path, SPIDER_PY_FINAL_ROOT,
+                                    (getattr(site, "api", "") or "").strip(),
+                                    getattr(site, "name", "") or site.key, ".py",
+                                    meta=site.additional,
+                                )
                                 if final:
                                     site.additional["py_path"] = final
                                 else:
@@ -1260,6 +1374,7 @@ class ScriptProbe(BaseProbe):
                             http_links = [u for u in links if asset_store.is_http(u)]
                             ext_files = asset_store.download_ext_files(
                                 getattr(site, "ext", ""), SPIDER_JS_EXT_ROOT, (), timeout=15,
+                                site_name=getattr(site, "name", "") or site.key,
                             )
                             site.additional["probe_ext"] = ext_files
                             site.additional["probe_ext_status"] = (
@@ -1278,9 +1393,23 @@ class ScriptProbe(BaseProbe):
 
                         log_info(f"[ScriptProbe] {site.key} {site.additional['probe_msg']}")
                         out[idx] = site
-                        if done % 20 == 0 or done == len(tasks):
-                            log_info(f"[ScriptProbe] 探测进度 {done}/{len(tasks)}：完成={ok_cnt} 失败={fail_cnt} "
+                        _fanout(idx, site)
+                        if done % 20 == 0 or done == len(rep_tasks):
+                            log_info(f"[ScriptProbe] 探测进度 {done}/{len(rep_tasks)}：完成={ok_cnt} 失败={fail_cnt} "
                                      f"耗时={time.perf_counter() - probe_t0:.1f}s")
+
+        # 兜底：代表站异常没回来时，别名站点至少继承失败态，不能留空
+        for ridx, aliases in alias_map.items():
+            if out[ridx] is None:
+                continue
+            for aidx in aliases:
+                if out[aidx] is None:
+                    alias = item_list[aidx]
+                    if isinstance(alias, CspSite) and isinstance(
+                            getattr(out[ridx], "additional", None), dict):
+                        alias.additional.update(copy.deepcopy(out[ridx].additional))
+                        alias.additional["probe_shared"] = True
+                        out[aidx] = alias
 
         result = [x for x in out if x is not None]
         stat = {"A": 0, "B": 0, "C": 0, "D": 0}

@@ -72,6 +72,32 @@ _BAD_PROBE_STATUS = frozenset(
     {"timeout", "timeout_partial", "invalid", "exception", "error", "failed", "sniff_failed"}
 )
 
+# 失败负缓存分类：永久类（重测也没用）走长 TTL，瞬态类走短退避。
+_PERMANENT_FAIL_STATUS = frozenset(
+    {"invalid", "failed", "driver_not_js", "file_not_found", "file_download_fail"}
+)
+_TRANSIENT_FAIL_STATUS = frozenset(
+    {"timeout", "timeout_partial", "exception", "error", "sniff_failed"}
+)
+
+
+def _classify_fail(site: Any, level: int) -> str:
+    """返回 fail_kind：permanent / transient / 空（不算失败或不该负缓存）。"""
+    add = _additional(site)
+    status = str(add.get("probe_status") or "").strip().lower()
+    msg = str(add.get("probe_msg") or "").lower()
+    if status == "driver_not_js" or add.get("probe_driver_not_js"):
+        return "permanent"
+    if status in _PERMANENT_FAIL_STATUS:
+        return "permanent"
+    if status in _TRANSIENT_FAIL_STATUS:
+        return "transient"
+    if level <= 0 and ("404" in msg or "no such file" in msg):
+        return "permanent"
+    if level <= 0 and ("timeout" in msg or "超时" in msg):
+        return "transient"
+    return ""
+
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
@@ -270,13 +296,19 @@ class ProbeCache:
                  max_age_hours: int = 168, enabled: bool = True,
                  same_site_ttl_hours: int = 0,
                  speed_ttl_hours: int = 0, k4_ttl_hours: int = 0,
-                 video_only_cms: bool = True):
+                 video_only_cms: bool = True,
+                 negative_permanent_hours: int = 168,
+                 negative_backoff_hours: int = 3):
         self.path = Path(path)
         self.ttl_hours = max(1, int(ttl_hours or 24))
         self.max_age_hours = max(self.ttl_hours, int(max_age_hours or 168))
         self.same_site_ttl_hours = max(0, int(same_site_ttl_hours or 0))
         self.speed_ttl_hours = max(0, int(speed_ttl_hours or 0))
         self.k4_ttl_hours = max(0, int(k4_ttl_hours or 0))
+        # 失败负缓存：永久类失败（404/非要等）压 7 天再测，瞬态失败（超时/5xx）退避几小时。
+        # 目的：必死站点不再每轮重跑，同时避免一次网络抖动把站点锁死。
+        self.negative_permanent_hours = max(0, int(negative_permanent_hours or 0))
+        self.negative_backoff_hours = max(0, int(negative_backoff_hours or 0))
         self.video_only_cms = bool(video_only_cms)
         self.enabled = bool(enabled)
         self._data: Dict[str, Dict[str, Any]] = {}
@@ -525,27 +557,54 @@ class ProbeCache:
         add["cache_core_age"] = round(age, 2)
 
     def _reuse_current(self, item: Any, kind: str, now: float) -> Optional[Any]:
-        """同站点热缓存：key + 指纹 + 版本都一致时，直接复用旧结果。"""
-        if self.same_site_ttl_hours <= 0:
+        """同站点热缓存：key + 指纹 + 版本都一致时，直接复用旧结果。
+
+        失败负缓存：指纹一致但结果不可用时，只要还没到 fail_until，也直接复用
+        （保留上次失败结论，不再发请求）；到点后自动重新入队重测。
+        """
+        if self.same_site_ttl_hours <= 0 and self.negative_permanent_hours <= 0:
             return None
         key = _normalize_key(getattr(item, "key", "") or "")
         if not key:
             return None
         entry = self._data.get(f"{kind}:{key}")
-        if not entry or not self._entry_is_reusable(entry):
+        if not entry:
             return None
         if str(entry.get("probe_version") or "") != CACHE_PROBE_VERSION:
             return None
         site_hash = _site_fingerprint(kind, _site_to_dict(item))
         if str(entry.get("site_hash") or "") != site_hash:
             return None
-        age = _age_hours(entry.get("last_probe_ts"), now)
-        if age > self.same_site_ttl_hours:
+        if self._entry_is_reusable(entry):
+            if self.same_site_ttl_hours <= 0:
+                return None
+            age = _age_hours(entry.get("last_probe_ts"), now)
+            if age > self.same_site_ttl_hours:
+                return None
+            reused = self._reuse(entry, kind, age)
+            if reused is not None:
+                self._mark_layer_refresh(entry, reused, kind, now)
+            return reused
+        # ---- 失败负缓存：到点前不再重测 ----
+        try:
+            fail_until = float(entry.get("fail_until_ts") or 0.0)
+        except (TypeError, ValueError):
+            fail_until = 0.0
+        if fail_until <= now:
             return None
-        reused = self._reuse(entry, kind, age)
-        if reused is not None:
-            self._mark_layer_refresh(entry, reused, kind, now)
-        return reused
+        site = _site_from_dict(kind, entry.get("site") or {})
+        if site is None:
+            return None
+        site.additional["from_cache"] = True
+        site.additional["probe_cached"] = True
+        site.additional["cache_negative"] = True
+        site.additional["cache_negative_until"] = datetime.fromtimestamp(
+            fail_until, tz=timezone.utc).astimezone().isoformat(timespec="seconds")
+        site.additional["cache_last_probe"] = entry.get("last_probe") or ""
+        site.additional["cache_age_hours"] = round(
+            _age_hours(entry.get("last_probe_ts"), now), 2)
+        self.stats[f"negative_{kind}"] = self.stats.get(f"negative_{kind}", 0) + 1
+        return site
 
     def split(self, csp_list: List[Any], cms_list: List[Any]
               ) -> Tuple[List[Any], List[Any], List[Any], List[Any]]:
@@ -691,10 +750,27 @@ class ProbeCache:
                     "site_hash": site_hash,
                     "site": site_dict,
                 }
+                # 4K 因名额/阶段预算被顺延：不算“测过”，把 4K 层时间戳清零，
+                # 让下一轮 split() 立刻重新纳入；已确认 4K 的站点保留 last-good，不受影响。
+                if add.get("k4_deferred") and not _k4_confirmed(site_dict):
+                    rec["last_4k_ts"] = 0.0
+                    rec["last_4k_attempt_ts"] = 0.0
                 if level_int >= 700:
                     rec["last_ok"] = now_str
+                    rec.pop("fail_kind", None)
+                    rec.pop("fail_until_ts", None)
                 else:
                     rec["last_fail"] = now_str
+                    fail_kind = _classify_fail(site, level_int)
+                    # 永久失败压 7 天、瞬态失败退避几小时；到点后 split() 会重新入队
+                    hours = (self.negative_permanent_hours if fail_kind == "permanent"
+                             else self.negative_backoff_hours)
+                    if fail_kind and hours > 0:
+                        rec["fail_kind"] = fail_kind
+                        rec["fail_until_ts"] = now + hours * 3600.0
+                    else:
+                        rec.pop("fail_kind", None)
+                        rec.pop("fail_until_ts", None)
                 self._data[cache_id] = rec
                 self._dirty.add(cache_id)
                 self.stats["updated"] += 1
@@ -748,7 +824,9 @@ class ProbeCache:
         reused = self.stats["reused_csp"] + self.stats["reused_cms"]
         tried = reused + self.stats["updated"]
         hit_rate = (reused / tried * 100.0) if tried else 0.0
+        neg = self.stats.get("negative_csp", 0) + self.stats.get("negative_cms", 0)
         return (f"缓存：沿用 csp={self.stats['reused_csp']} cms={self.stats['reused_cms']}，"
+                f"负缓存跳过={neg}，"
                 f"过期重测 csp={self.stats['expired_csp']} cms={self.stats['expired_cms']}，"
                 f"更新={self.stats['updated']}，清理={self.stats['removed']}，"
                 f"命中率={hit_rate:.1f}%，总条目={len(self._data)}")

@@ -6,14 +6,15 @@ jar / js 两个探针都复用这里的逻辑，py 侧仍在 script_probe 内保
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
 import traceback
 from typing import Iterable, List, Optional, Tuple
-from urllib.parse import urlparse
+from urllib.parse import urlparse, unquote
 
-from script.service.probe import download_helper
+from script.service.probe import asset_index, download_helper
 from script.utils.log_helper import log_info, log_warn
 
 
@@ -55,6 +56,128 @@ def safe_path(directory: str, filename: str) -> str:
 def filename_of(url: str, fallback: str = "asset") -> str:
     name = os.path.basename(urlparse(url).path) or fallback
     return name
+
+
+try:  # 中文站名转拼音；没装 pypinyin 时退回 URL 主机名，保证不影响探测
+    from pypinyin import lazy_pinyin as _lazy_pinyin
+except Exception:  # noqa: BLE001
+    _lazy_pinyin = None
+
+
+def _url_md5_8(url: str) -> str:
+    """URL 的 md5 前 8 位（去掉 query/fragment），仅用于 cache 临时文件命名。"""
+    raw = str(url or "").strip()
+    try:
+        p = urlparse(raw)
+        raw = f"{p.scheme}://{p.netloc}{p.path}" if p.scheme else raw.split("?")[0]
+    except ValueError:
+        raw = raw.split("?")[0]
+    return hashlib.md5(raw.encode("utf-8", "ignore")).hexdigest()[:8]
+
+
+def station_slug(site_name: str, fallback: str = "") -> str:
+    """站名 → ASCII slug：中文转拼音（无拼音库时退回英文/主机名），只留字母数字。"""
+    text = str(site_name or "").strip()
+    if text:
+        if _lazy_pinyin is not None:
+            try:
+                text = "".join(_lazy_pinyin(text))
+            except Exception:  # noqa: BLE001
+                pass
+        slug = re.sub(r"[^A-Za-z0-9]+", "", text).lower()[:40]
+        if slug:
+            return slug
+    fb = re.sub(r"[^A-Za-z0-9]+", "", str(fallback or "")).lower()[:40]
+    return fb or "asset"
+
+
+def _cache_filename(url: str) -> str:
+    """cache 目录里的临时文件名：`<url md5前8位>_<原文件名拼音>.<ext>`。
+
+    只跟 URL 走、不掺站名：同一 URL 被多个站点引用时 cache 只下一份。
+    最终落盘一律按内容 sha256 命名（见 store_asset）。
+    """
+    p = urlparse(str(url or ""))
+    ext = os.path.splitext(p.path)[1].lower()
+    if not re.match(r"^\.[A-Za-z0-9]{1,8}$", ext):
+        ext = ""
+    host = (p.hostname or "").replace(".", "") if p.hostname else ""
+    return f"{_url_md5_8(url)}_{resource_slug(url, '', host)}{ext}"
+
+
+def resource_slug(url: str, site_name: str = "", fallback: str = "") -> str:
+    """资源名 slug：优先“原文件名”（中文转拼音、英文/数字原样保留），取不到再用站名/主机名。
+
+    `<sha8>_<resource_slug>` 与站点无关，多个站点共用同一份时不会因为“首个引用站点不同”
+    而生成不同文件名。
+    """
+    stem = os.path.splitext(os.path.basename(urlparse(str(url or "")).path))[0]
+    try:
+        stem = unquote(stem)
+    except Exception:  # noqa: BLE001
+        pass
+    stem = re.sub(r"\.(min|latest|v?\d+(?:\.\d+)*)$", "", stem, flags=re.I)
+    if stem and re.search(r"[^A-Za-z0-9_.-]", stem):
+        slug = station_slug(stem, "")          # 含中文 → 转拼音
+        if slug and slug != "asset":
+            return slug
+    clean = re.sub(r"[^A-Za-z0-9]+", "", stem).lower()[:40]
+    if clean:
+        return clean
+    return station_slug(site_name, fallback)
+
+
+def store_asset(src_path: str, final_dir: str, url: str, site_name: str = "",
+                ext_hint: str = "", md5_hint: str = "",
+                meta: dict | None = None) -> Tuple[str, bool]:
+    """把文件登记/复制到正式目录，按**内容**去重。返回 (正式路径, 是否复用了已有副本)。
+
+    唯一身份是文件内容的 sha256，而不是 URL。同一份字节即使来自 raw / gh-proxy 两个
+    地址、或被多个站名引用，正式目录里也只保留一份 `<sha8>_<原文件名 slug><ext>`：
+    `xcz.jar` → `a33fee6d_xcz.jar`，名字与站点无关，因此不会因为“谁先探测到”而变。
+    复用了别的副本时，调用方可以把刚下载的 src_path 删掉（cache 目录自净）。
+    """
+    if not src_path or not os.path.isfile(src_path):
+        return "", False
+    try:
+        sha256, md5_hex = asset_index.file_hashes(src_path)
+    except OSError as e:  # noqa: BLE001
+        log_warn(f"[asset] 计算哈希失败 {src_path}: {e}")
+        return "", False
+    if md5_hint and md5_hex and str(md5_hint).lower() != md5_hex:
+        log_warn(f"[asset] 上游 md5 与实际内容不符 {url[:100]}：声明={md5_hint} 实际={md5_hex}")
+    existing = asset_index.lookup_sha(sha256)
+    if meta is not None:
+        # 把内容 sha 写回 additional：导出阶段路径失效时靠它重新定位同一份文件
+        meta["sha256"] = sha256
+        meta["md5"] = md5_hex
+    if existing:
+        asset_index.touch(sha256, url, site_name)
+        return existing, True
+    ext = asset_index.filename_ext(url, ext_hint)
+    slug = resource_slug(url, site_name, asset_index.host_slug(url))
+    dst = os.path.join(final_dir, f"{sha256[:8]}_{slug}{ext}")
+    ensure_dir(final_dir)
+    # 跨进程串行化：同内容并发时只允许一个进程创建文件，其余直接复用已有副本
+    with asset_index.sha_lock(sha256):
+        existing = asset_index.lookup_sha(sha256) or asset_index.find_local_copy(
+            final_dir, sha256, os.path.getsize(src_path))
+        if existing:
+            asset_index.touch(sha256, url, site_name)
+            return existing, True
+        try:
+            if os.path.isfile(dst) and os.path.getsize(dst) == os.path.getsize(src_path):
+                # 索引丢了但文件还在：按大小认领，补登索引即可，不再复制
+                pass
+            elif os.path.abspath(src_path) != os.path.abspath(dst):
+                shutil.copyfile(src_path, dst)
+            elif not os.path.isfile(dst):
+                shutil.copyfile(src_path, dst)
+        except Exception as e:  # noqa: BLE001
+            log_warn(f"[asset] 内容寻址落盘失败 {src_path} -> {dst}: {e}")
+            return "", False
+        real, _reused = asset_index.register_file(dst, ext, sha256, md5_hex, url, site_name)
+        return real or dst, False
 
 
 _JS_TOKEN_RE = re.compile(
@@ -269,31 +392,6 @@ def download_file(url: str, save_dir: str, filename: str = "", timeout: float = 
         return None, f"❌下载失败 {url}: {e}", tb
 
 
-def copy_to_final(src: str, final_dir: str, filename: str = "") -> Optional[str]:
-    """把 cache 里的文件**复制**到正式目录（保留 cache 供下一轮复用）。
-
-    与 move_to_final 的区别：move 会把 cache 搬走，导致下一轮同 URL 又要重下；
-    jar / js 驱动这类"一个物理文件被多个站点共用"的资源应当复制。
-    """
-    if not src or not os.path.isfile(src):
-        return None
-    ensure_dir(final_dir)
-    dst = os.path.join(final_dir, filename or os.path.basename(src))
-    if os.path.abspath(src) == os.path.abspath(dst):
-        return dst
-    try:
-        if os.path.exists(dst) and os.path.getsize(dst) == os.path.getsize(src):
-            return dst
-    except OSError:
-        pass
-    try:
-        shutil.copyfile(src, dst)
-        return dst
-    except Exception as e:  # noqa: BLE001
-        log_warn(f"[asset] 复制到正式目录失败 {src} -> {dst}: {e}")
-        return dst if os.path.exists(dst) else None
-
-
 def move_to_final(src: str, final_dir: str, filename: str = "") -> Optional[str]:
     """把 cache 内的文件搬到正式目录（同名覆盖）。"""
     if not src or not os.path.isfile(src):
@@ -342,12 +440,15 @@ def split_links(raw: object) -> List[str]:
 
 def download_ext_files(ext_raw: object, save_dir: str, suffixes: Iterable[str],
                        timeout: float = 15.0, limit: int = 5,
-                       reuse_ttl: float = 7 * 86400) -> List[dict]:
+                       reuse_ttl: float = 7 * 86400,
+                       site_name: str = "") -> List[dict]:
     """下载 ext 里的网络文件，返回 [{"url","path","ok","msg"}]，不抛异常。
 
     suffixes 为空元组时表示"不做后缀过滤"（任何 http 链接都下），
     因为不少站点的 ext 是不带 .js/.json 后缀的接口地址。
     reuse_ttl>0：同名文件在 TTL 内直接复用（同一 ext 被几十个站点引用时只下一次）。
+    下载前先按 URL（含 `;md5;` 指纹）查内容索引，命中就不发请求；
+    下载后按内容 sha256 登记，同一份 ext 在多个站点间共用一个文件。
     """
     want = tuple(s.lower() for s in suffixes)
     results: List[dict] = []
@@ -357,9 +458,28 @@ def download_ext_files(ext_raw: object, save_dir: str, suffixes: Iterable[str],
     else:
         picked = links[:limit]
     for url in picked:
-        path, msg, _tb = download_file(url, save_dir, timeout=timeout, reuse_ttl=reuse_ttl)
+        raw_url, md5_hint = asset_index.split_url_md5(url)
+        hit = asset_index.lookup_md5(md5_hint) or asset_index.lookup_url(raw_url or url)
+        if hit:
+            results.append({"url": url, "path": hit, "ok": True, "msg": "♻内容索引复用"})
+            continue
+        name = _cache_filename(url)
+        path, msg, _tb = download_file(url, save_dir, filename=name,
+                                       timeout=timeout, reuse_ttl=reuse_ttl)
+        if path:
+            final, reused = store_asset(path, save_dir, url, site_name,
+                                        ext_hint=os.path.splitext(name)[1],
+                                        md5_hint=md5_hint)
+            if final:
+                if reused and os.path.abspath(path) != os.path.abspath(final):
+                    try:   # 已有同一内容的副本，刚下载的这份就是多余文件
+                        os.remove(path)
+                    except OSError:
+                        pass
+                path = final
+            msg = f"{msg} -> {os.path.basename(path)}"
         results.append({"url": url, "path": path or "", "ok": bool(path), "msg": msg})
-        if path and "♻" in msg:
+        if path and ("♻" in msg or "内容未变" in msg):
             continue   # 复用不打日志，避免上千条刷屏
         if path:
             log_info(f"[asset] ext 附属文件已下载: {msg}")

@@ -31,7 +31,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="tvbox-source 总入口")
     parser.add_argument("--mode", choices=["once", "schedule"], required=True, help="once单次 / schedule定时调度(读取config.ini scheduled_task)")
-    parser.add_argument("--http", action="store_true", help="开启静态HTTP文件服务，根目录使用配置output_dir")
+    parser.add_argument("--http", action="store_true", help="开启静态HTTP文件服务，根目录固定为output目录")
     parser.add_argument("--http-host", default="0.0.0.0", help="http监听地址，默认0.0.0.0")
     parser.add_argument("--http-port", type=int, default=8000, help="http监听端口，默认8000")
     args = parser.parse_args()
@@ -39,6 +39,8 @@ if __name__ == "__main__":
     app_settings = load_app_settings()
     output_root = Path(app_settings.output_dir)
     output_root.mkdir(exist_ok=True)
+    # HTTP 根目录固定为 output：/tvbox/*.json 与 /spider/... 都在同一棵树里，
+    # relative 档的 ../spider/... 与 url 档 rewrite_base_url + /spider/... 都能命中。
 
     if args.http:
         http_thread = threading.Thread(

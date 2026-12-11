@@ -60,6 +60,8 @@ class AppSettings:
     k4_min_width: int = 3000           # 4K 判定最小宽度（默认 3000；2K 源可设 2560）
     k4_max_lines: int = 2              # 单站最多探测几条线路（0=不限；4K 标记线路优先）
     k4_sample_limit: int = 40          # 本轮最多探测多少个站点（0=不限）
+    k4_fair_rotation: bool = True      # 站点轮转：从未测/最久未测优先，保证多轮覆盖全部站点
+    k4_line_rotation: bool = True      # 线路/剧集轮转：每轮优先测没测过的线路与集数
     # ---------- 4K 片名搜索探测（唯一候选来源） ----------
     k4_title_probe: bool = True        # 是否启用片名 search→detail（关闭则 4K 不探测）
     k4_test_titles: List[str] = field(default_factory=list)  # 用户配置的测试片名
@@ -83,6 +85,22 @@ class AppSettings:
     probe_cache_same_site_ttl_hours: int = 72  # 同 key + 指纹不变时复用核心结果；0=关闭
     probe_cache_speed_ttl_hours: int = 24  # 复用站点多久刷新一次测速；0=不单独刷新
     probe_cache_k4_ttl_hours: int = 168   # 复用站点多久刷新一次 4K；0=不单独刷新
+    # ---------- 探测效率（第五十批） ----------
+    probe_source_dedupe: bool = True      # 同驱动 sha + 同 ext 规则只真测活一次，结果扇出
+    probe_negative_perm_hours: int = 168  # 永久失败（404/非 JS 等）负缓存小时数；0=关闭
+    probe_negative_backoff_hours: int = 3 # 瞬态失败（超时/5xx）退避小时数；0=关闭
+    cms_shape_memory: bool = True         # 记住每个 API 成功的 detail/search 参数形状，先打已验证
+    # ---------- 效率与调度（第五十一批） ----------
+    sample_share: bool = True             # 跨阶段复用嗅探/测速/4K元数据/接口结果（同 URL 只做一次）
+    sample_share_ttl_minutes: int = 720   # 样本共享在本轮的有效期（分钟）
+    io_thread_pool: int = 0               # 全局 HTTP 并发槽（0=跟随 thread_pool）
+    cpu_thread_pool: int = 0              # 全局 ffprobe/CPU 槽（0=跟随 thread_pool）
+    budget_enabled: bool = False          # 阶段预算开关（关闭时各阶段全量跑）
+    budget_total_minutes: float = 0.0     # 整轮时间上限（0=不限）
+    budget_script_minutes: float = 0.0    # 脚本阶段预算（0=不限）
+    budget_video_minutes: float = 0.0     # 视频测速预算（0=不限）
+    budget_4k_minutes: float = 0.0        # 4K 阶段预算（0=不限）
+    budget_history: bool = True           # 记录阶段收益历史（output/cache/stage_stats.json）
     # ---------- 黑名单 ----------
     blacklist_set: Set[str] = field(default_factory=set)
     # ---------- 定时调度配置 ----------
@@ -117,7 +135,12 @@ class AppSettings:
     download_host_limit: int = 2        # 同 host 并发上限（0=用 download_helper 内置默认）
     # ---------- [other] 其他开关 ----------
     alias_add_type_suffix: bool = True  # 改名时是否追加 [jar]/[py]/[js]/[t4]/[cms] 后缀
-    rewrite_local_path: bool = False    # 导出时是否把 jar/api/ext 改成本地缓存的相对路径
+    # 导出时 jar/api/ext 的本地改写模式：false=不改；relative=../spider/...；
+    # url=rewrite_base_url + /spider/...（绝对地址，公网客户端最稳）
+    rewrite_local_path: str = "false"
+    rewrite_base_url: str = ""          # mode=url 时的发布根地址（如 https://cdn.xx/tvbox），末尾不带 /
+    # 内容寻址去重：同字节资源（raw/gh-proxy 镜像、多站共用同一 jar）只下载、只存一份
+    asset_gc_rounds: int = 2            # 连续 N 轮未被导出 JSON 引用才回收；0=只统计不删
     av_category_keywords: List[str] = field(default_factory=list)  # 涉黄分类关键词
 
     # ---------- 兼容别名：FFMPEG_RUN_TIMEOUT 是旧名字，测速已换 ffprobe ----------

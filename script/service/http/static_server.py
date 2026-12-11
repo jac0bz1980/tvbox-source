@@ -1,7 +1,6 @@
 """
-简易静态http文件服务，根目录output，不修改全局os.chdir
-用于访问导出的tvbox订阅json文件
-⚠仅内网开发使用，禁止公网暴露
+简易静态http文件服务，根目录固定为 output 目录
+用于访问导出的 tvbox 订阅 json 以及本地缓存的 jar/js/py/ext 资源
 """
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
@@ -34,6 +33,7 @@ def run_static_http(host: str, port: int, root_dir: Path) -> None:
     server = HTTPServer((host, port), handler_factory)
     print(f"[HTTP] 静态服务启动：http://{host}:{port} 根目录:{root_dir.absolute()}")
     print(f"示例访问：http://127.0.0.1:{port}/tvbox/tvbox.json")
+    print(f"资源路径：http://127.0.0.1:{port}/spider/jar/<md5前8位>_<站名拼音>.jar")
     try:
         server.serve_forever()
     except Exception:

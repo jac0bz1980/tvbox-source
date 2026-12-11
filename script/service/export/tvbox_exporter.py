@@ -20,13 +20,15 @@ from script.service.export.exporter_helper import (
     apply_normal_categories,
     filter_by_video_quality,
     rewrite_to_local_path,
+    write_local_refs_report,
 )
 from script.utils import merge_template_array
+from script.utils.dedup_identity import dedupe_models, summary_lines
 from script.utils.log_helper import log_debug, log_error, log_info, log_warn
 from script.model.extra_model import ads_item_list_to_str, flags_item_list_to_str
 from script.model.site_model import CspSite, CmsSite
 from script.model.export_task_model import ExportTaskItem
-from script.service.probe import js_flavor
+from script.service.probe import asset_index, js_flavor
 
 
 def _parse_rank(item) -> float:
@@ -223,8 +225,22 @@ class TvBoxExporter(BaseExporter):
         av_keywords = setting.get("av_category_keywords") or None
         # [other] alias_add_type_suffix：改名时是否追加 [jar]/[py]/... 类型后缀
         add_suffix = bool(setting.get("alias_add_type_suffix", True))
-        # [other] rewrite_local_path：改名后是否把 jar/api/ext 改成本地缓存相对路径
-        rewrite_local = bool(setting.get("rewrite_local_path", False))
+        # [other] rewrite_local_path：三档模式 false / relative / url；默认 false
+        rewrite_mode = str(setting.get("rewrite_local_path") or "false").strip().lower()
+        if rewrite_mode in ("true", "1", "yes", "on"):
+            rewrite_mode = "relative"
+        if rewrite_mode not in ("relative", "url"):
+            rewrite_mode = "false"
+        rewrite_base_url = str(setting.get("rewrite_base_url") or "").strip().rstrip("/")
+        # [other] asset_gc_rounds：未引用资源回收轮数（内容去重恒定开启）
+        try:
+            asset_gc_rounds = int(setting.get("asset_gc_rounds", 2) or 0)
+        except (TypeError, ValueError):
+            asset_gc_rounds = 2
+        report_rows: List[dict] = []
+        if rewrite_mode != "false":
+            log_info(f"TvBoxExporter:本地路径改写模式={rewrite_mode}"
+                     f"{'，base_url=' + rewrite_base_url if rewrite_mode == 'url' else ''}")
         if alias_config:
             log_info(f"TvBoxExporter:加载alias别名配置，共{len(alias_config)}条别名规则，"
                      f"类型后缀={'开' if add_suffix else '关'}")
@@ -304,13 +320,21 @@ class TvBoxExporter(BaseExporter):
             else:
                 log_info(f"任务[{task.FileName}] Rename=false：跳过别名替换与类型后缀")
 
-            # ⑤′ [other] rewrite_local_path：把 jar/api/ext 的网络地址改写成本地缓存相对路径
+            # ⑤′ 本地路径改写：把 jar/api/ext 的网络地址改写成本地引用
             #    必须放在改名之后，导出 JSON 里才是最终路径；只改本轮真下载到本地的站点
-            if rewrite_local:
-                work_csp, stat = rewrite_to_local_path(work_csp, str(sub_dir))
+            #    订阅文件可能落在子目录（FileName 带路径），相对基准必须取它自身的目录
+            task_dir = (sub_dir / task.FileName).parent
+            if rewrite_mode != "false":
+                work_csp, stat = rewrite_to_local_path(
+                    work_csp, str(task_dir), rewrite_mode, rewrite_base_url)
                 if any(stat.values()):
-                    log_info(f"任务[{task.FileName}] 本地路径改写：jar {stat['jar']} / "
-                             f"api {stat['api']} / ext {stat['ext']} 个")
+                    log_info(f"任务[{task.FileName}] 本地引用：jar {stat['jar']} / "
+                             f"api {stat['api']} / ext {stat['ext']} 个，"
+                             f"校验拒绝 {stat.get('rejected', 0)} 个，"
+                             f"回退上游URL {stat['fallback']} 个")
+                report_rows.append({
+                    "task": task.FileName, "mode": rewrite_mode, **stat,
+                })
 
             # ⑥ cms剔除av站点（is_av=True：域名/文本命中），并给剩余正常站点补 categories
             #    —— 涉黄分类名从 categories 里剔掉，只写剩余正常分类名
@@ -319,6 +343,13 @@ class TvBoxExporter(BaseExporter):
                 work_cms = apply_normal_categories(work_cms, av_keywords)
 
             # ⑦ 数量切片；值=0直接清空；None不限制
+            #    切片之前先按内容身份去重，避免同一源（不同 key）重复占额度
+            if work_csp or work_cms:
+                combined = dedupe_models(
+                    list(work_csp) + list(work_cms), prefer="best", track=False)
+                work_csp = [s for s in combined if isinstance(s, CspSite)]
+                work_cms = [s for s in combined if isinstance(s, CmsSite)]
+
             if task.sites_csp_num == 0:
                 work_csp = []
             elif task.sites_csp_num is not None:
@@ -350,15 +381,49 @@ class TvBoxExporter(BaseExporter):
             log_info(f"任务[{task.FileName}] csp={len(work_csp)} cms={len(work_cms)} parses={len(work_parses)} lives={len(work_lives)}")
 
             site_objs = [i.to_dict() for i in work_csp] + [i.to_dict() for i in work_cms]
-            tpl["sites"] = merge_template_array(tpl.get("sites", []), site_objs)
-            tpl["parses"] = merge_template_array(tpl.get("parses", []), [i.to_dict() for i in work_parses])
-            tpl["lives"] = merge_template_array(tpl.get("lives", []), [i.to_dict() for i in work_lives])
-            tpl["ads"] = merge_template_array(tpl.get("ads", []), ads_item_list_to_str(raw_ads))
-            tpl["flags"] = merge_template_array(tpl.get("flags", []), flags_item_list_to_str(raw_flags))
-            tpl["rules"] = merge_template_array(tpl.get("rules", []), [i.to_dict() for i in raw_rules])
-            tpl["doh"] = merge_template_array(tpl.get("doh", []), [i.to_dict() for i in raw_doh])
+            tpl["sites"] = merge_template_array(tpl.get("sites", []), site_objs,
+                                               kind="sites", unique_key=True)
+            tpl["parses"] = merge_template_array(
+                tpl.get("parses", []), [i.to_dict() for i in work_parses], kind="parses")
+            tpl["lives"] = merge_template_array(
+                tpl.get("lives", []), [i.to_dict() for i in work_lives], kind="lives")
+            tpl["ads"] = merge_template_array(
+                tpl.get("ads", []), ads_item_list_to_str(raw_ads), kind="ads")
+            tpl["flags"] = merge_template_array(
+                tpl.get("flags", []), flags_item_list_to_str(raw_flags), kind="flags")
+            tpl["rules"] = merge_template_array(
+                tpl.get("rules", []), [i.to_dict() for i in raw_rules], kind="rules")
+            tpl["doh"] = merge_template_array(
+                tpl.get("doh", []), [i.to_dict() for i in raw_doh], kind="doh")
 
             out_file = sub_dir / task.FileName
             with open(out_file, "w", encoding="utf-8") as f:
                 json.dump(tpl, f, ensure_ascii=False, indent=2)
             log_info(f"✅生成完成: {out_file.absolute()}")
+
+        # ⑦ 校验报告：本地引用总数 / 回退上游 URL 数 / 内容去重收益
+        dedup_sum = None
+        try:
+            # 只有改写开启时 JSON 才引用本地文件；rewrite=false 时导出全是上游 URL，
+            # 这时候回收会把所有本地资源判成"未引用"，必须跳过。
+            if rewrite_mode != "false" and asset_gc_rounds > 0:
+                asset_index.gc(output_root=str(Path(output_dir).absolute()),
+                               rounds=asset_gc_rounds)
+            dedup_sum = asset_index.stats()
+            if dedup_sum:
+                log_info(f"内容去重：唯一文件 {dedup_sum['unique']} 个，"
+                         f"多站共享 {dedup_sum['shared']} 个，"
+                         f"合计引用 {dedup_sum['refs']} 次，"
+                         f"节省约 {dedup_sum['saved_bytes'] / 1048576:.1f} MB")
+        except Exception as e:  # noqa: BLE001 - 去重统计失败不影响导出
+            log_warn(f"内容去重统计失败（忽略）: {e}")
+        if report_rows:
+            rp = write_local_refs_report(
+                str(Path(output_dir) / "report" / "local_refs.md"), report_rows,
+                dedup_sum=dedup_sum)
+            if rp:
+                log_info(f"本地引用校验报告: {rp}")
+
+        lines = summary_lines()
+        if lines:
+            log_info("集合身份去重统计：" + "；".join(lines))

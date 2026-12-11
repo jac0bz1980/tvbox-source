@@ -10,6 +10,7 @@ from typing import Dict, Any
 from urllib.parse import urlparse
 from script.service.export.base_exporter import BaseExporter
 from script.service.export.exporter_helper import safe_slice, filter_out_av_cms, rewrite_gh_temp_keys
+from script.utils.dedup_identity import dedupe_models
 from script.utils.log_helper import log_info
 
 
@@ -21,6 +22,8 @@ class MoonTvExporter(BaseExporter):
         out_encode = sub_dir / "moontv_encode.json"
 
         cms_list = filter_out_av_cms(data.get("cms", []))
+        # 同一 CMS 源被不同订阅用不同 key 收录时只导出一次（身份去重，不按 key）
+        cms_list = dedupe_models(cms_list, prefer="best", track=False)
         rewrite_gh_temp_keys(cms_list)
 
         moontv = {"cache_time": 9200, "api_site": {}}

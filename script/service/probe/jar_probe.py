@@ -40,7 +40,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List, Optional, Tuple
 
 from script.model.site_model import CspSite
-from script.service.probe import asset_store, score
+from script.service.probe import asset_index, asset_store, score
 from script.service.probe.base_probe import BaseProbe
 from script.utils.log_helper import log_info, log_warn
 from script.vendor.spider_doctor.core.jar_static import static_check_jar
@@ -159,8 +159,12 @@ class JarProbe(BaseProbe):
                 self._url_locks[url] = lk
             return lk
 
-    def _get_jar_file(self, jar_url: str, cls: str) -> Tuple[Optional[str], str]:
-        """同一 URL 本轮只下载一次；TTL 内缓存直接复用。返回 (path|None, msg)。"""
+    def _get_jar_file(self, jar_url: str, cls: str, md5_hint: str = "") -> Tuple[Optional[str], str]:
+        """同一 URL 本轮只下载一次；TTL 内缓存直接复用。返回 (path|None, msg)。
+
+        下载前先查内容索引：URL（含 `;md5;` 指纹）命中已有正文文件就完全不发请求
+        —— 这是"raw 与 gh-proxy 同一份 jar 只下一份"的第一道闸。
+        """
         with self._cache_lock:
             hit = self._url_paths.get(jar_url)
             failed = self._url_failed.get(jar_url)
@@ -168,6 +172,12 @@ class JarProbe(BaseProbe):
             return hit, "♻同轮已下载"
         if failed is not None:
             return None, failed[0]
+        idx_hit = (asset_index.lookup_md5(md5_hint) if md5_hint else "") \
+            or asset_index.lookup_url(jar_url)
+        if idx_hit and os.path.isfile(idx_hit):
+            with self._cache_lock:
+                self._url_paths[jar_url] = idx_hit
+            return idx_hit, "♻内容索引复用"
         with self._url_lock(jar_url):
             with self._cache_lock:
                 hit = self._url_paths.get(jar_url)
@@ -247,6 +257,8 @@ class JarProbe(BaseProbe):
     # ---------------- 单源执行 ----------------
     def _run_one(self, item: CspSite) -> None:
         jar_url = self.jar_url_of(item)
+        jar_raw = str(getattr(item, "jar", "") or "")
+        _raw_url, md5_hint = asset_index.split_url_md5(jar_raw)
         cls = self.class_of(item)
 
         if not cls:
@@ -258,7 +270,7 @@ class JarProbe(BaseProbe):
 
         # 1) 取 jar（网络→cache，同 URL 本轮只下一次；本地→直接用，不搬动用户文件）
         if asset_store.is_http(jar_url):
-            local_path, msg = self._get_jar_file(jar_url, cls)
+            local_path, msg = self._get_jar_file(jar_url, cls, md5_hint)
             if not local_path:
                 self._mark_unknown(item, "download_fail", f"jar: 下载失败（保留，不打分）{msg[:120]}", {
                     "ok": None, "static": True, "jar_url": jar_url, "class": cls, "detail": msg,
@@ -310,18 +322,21 @@ class JarProbe(BaseProbe):
 
         if rep.get("ok"):
             item.additional["jar_status"] = "ok"
-            # 3) 通过 → 复制到正式目录（cache 保留，下一轮免下载）
-            final = asset_store.copy_to_final(
-                local_path, JAR_FINAL_ROOT, asset_store.filename_of(jar_url, f"{cls}.jar"),
+            # 3) 通过 → 按内容登记到正式目录（cache 保留，下一轮免下载）
+            final, reused = asset_store.store_asset(
+                local_path, JAR_FINAL_ROOT, jar_url,
+                getattr(item, "name", "") or item.key, ".jar",
+                md5_hint=md5_hint, meta=rep,
             )
             if final:
                 rep["final_path"] = final
-                # 落盘即记账：导出阶段（[other] rewrite_local_path=true）据此把 jar 改成本地相对路径
+                rep["dedup_reused"] = bool(reused)
+                # 落盘即记账：导出阶段（[other] rewrite_local_path!=false）据此把 jar 改成本地路径
                 item.additional["jar_path"] = final
-            # 4) ext 附属文件（只给通过的站点下载；TTL 内同名文件复用）
+            # 4) ext 附属文件（只给通过的站点下载；内容索引/ TTL 命中则复用）
             ext_files = asset_store.download_ext_files(
                 getattr(item, "ext", ""), JAR_EXT_ROOT, self.ext_suffixes,
-                timeout=self.timeout,
+                timeout=self.timeout, site_name=getattr(item, "name", "") or item.key,
             )
             if ext_files:
                 item.additional["jar_ext"] = ext_files
