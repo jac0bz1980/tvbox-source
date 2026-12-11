@@ -238,7 +238,7 @@ parse_timeout = 8              ; 解析器探测连接/读取超时
 parse_thread_pool = 10         ; 解析器总并发
 parse_type0_workers = 2        ; type=0 浏览器嗅探独立并发，必须 <= browser_sniff_workers
 parse_keep_unverified = true   ; HTTP 可达但未完成功能验证时保留
-parse_strict = true            ; 当前 config.ini 是 true（只保留 alive）；代码默认 false，怕误删就改回 false
+parse_strict = true            ; 当前 config.ini 是 true（只保留 alive / verified_single，其余统一在探针出口降级成 dead）；代码默认 false，怕误删就改回 false
 parse_samples_autorefresh = true ; 样本过期/校验失效时开跑前自动刷新（限时 240s，失败沿用旧样本）
 live_timeout = 6               ; 直播源入口读超时
 live_thread_pool = 6           ; 直播源并发
@@ -249,6 +249,8 @@ live_deep_max_bytes = 524288   ; 播放列表最大读取字节
 ```
 
 `live_deep=false` 时只验证 `lives[].url` 的 HTTP 连通，这是旧行为；开启后只有至少一条频道媒体真实可读才记 `ok`。入口可达但抽测失败的源会记 `unverified` 并保留，不会直接删除，也不会计入“可用”。
+
+解析器除了探针口径，导出还有第二道门槛：只发 `alive` / `verified_single`，`?v=`/`?vurl=` 这类客户端拼不出 `url=` 的接口不发，`ext.flag` 与全局 `flags` 数组统一归一成标准 token（详见 `docs/解析器池治理-第五十四批.md`）。所以 `parse_keep_unverified=true` 但与 `parse_strict=true` 同开时，`unverified` 仍会被降级；把 `parse_strict` 关掉只会扩宽**内部解析器池**（供官方播放页解析复用），订阅侧仍只发 `alive`/`verified_single`。确实要让未验证项进订阅，需要改 `tvbox_exporter.prepare_export_parses` 的状态白名单（见该文档"回退"）。
 
 `config/config.limit.ini` 默认 `live_deep=false`，低配机需要时可打开，但建议把 `live_deep_samples` 降到 `2`，并确认总耗时可以接受。
 
@@ -309,7 +311,9 @@ output/
 │   ├── js.json     # js 专档，CatVodJsSpider=false（要只留 catvod ABI 就改成 true）
 │   ├── py.json
 │   ├── cms.json     # CMS 站，speed_min_kbps=150
-│   └── tiny.json    # demo.txt 关键词精简版
+│   ├── tiny.json    # demo.txt 关键词精简版
+│   ├── iqiyi.json   # 只含在爱奇艺真出流的解析器（ParsePlatform=qiyi，无站点）
+│   └── youku.json   # 只含在优酷真出流的解析器（ParsePlatform=youku，无站点）
 ├── moontv/
 │   ├── moontv.json
 │   └── moontv_encode.json   # base58 编码版
@@ -319,7 +323,8 @@ output/
 │   └── jar/                # jar 源、jar/ext/ 附属文件、cache/
 │                           #   正式资源按内容寻址命名 <sha256前8位>_<原文件名拼音或英文>.<ext>，重复文件只存一份
 ├── report/
-│   └── local_refs.md       # 本轮本地引用改写统计（改写成功/校验拒绝/回退上游URL）
+│   ├── local_refs.md       # 本轮本地引用改写统计（改写成功/校验拒绝/回退上游URL）
+│   └── parses_audit.md     # 解析器审计：状态分布、平台维度、导出候选、未导出原因
 ├── cache/
 │   ├── probe_cache.jsonl    # csp/cms 探测缓存（一行一个站点，增量追加）
 │   ├── subsource_last_good.jsonl # 订阅源 last-good 原文兜底
@@ -335,6 +340,9 @@ output/
 
 - `output/moontv/moontv.json` + `moontv_encode.json`：只取 CMS（`type=1`）站点，key 重排为 `api_1...`，`detail` 取 API 的 scheme+host；`moontv_encode.json` 是同一份内容的 base58 编码。
 - `output/report/local_refs.md`：`rewrite_local_path` 不为 `false` 且本轮有改写记录时生成，每个任务一行，统计成功数、校验拒绝数、回退上游 URL 数（`false` 档不会写这个文件）。
+- `output/report/parses_audit.md`：每轮解析器探测后生成，记本轮所有解析器的 `parse_status` 分布、`parse_platform_status` 平台维度、哪些进订阅、哪些被剔除及原因。想查"为什么某平台没有可用解析器"先看这里。
+
+`iqiyi.json` / `youku.json` 是**平台专用解析器清单**：只有 `parses`，`sites`/`lives` 为空（用 `config/template/template.parses.json` 空壳模板），内容为该平台 `parse_platform_status=ok` 的解析器。适合与主订阅配合排查解析器，不适合单独当完整配置用。删掉这两个任务就回到旧行为。
 
 `--http` 时静态服务根目录就是 `output/`，所以订阅地址形如 `http://<host>:8000/tvbox/tvbox.json`、`http://<host>:8000/moontv/moontv.json`。
 
@@ -388,7 +396,7 @@ output/
   "CatVodJsSpider": true,
   "sites_csp_num": 9999,
   "sites_cms_num": 9999,
-  "parses_num": 50,
+  "parses_num": 5,
   "lives_num": 0,
   "Rename": true
 }
@@ -404,6 +412,7 @@ output/
 | `allow_partial` | 是否让 `probe_tier=partial` 的站越过 `probe_level`（partial = detail/play 实测通过、search 明确未测，如 `searchable=0`）；默认 `false` |
 | `sites_csp_num` / `sites_cms_num` | 数量上限；`0` 表示清空，`null` 或省略表示不限 |
 | `parses_num` / `lives_num` | 解析器/直播数量上限，同上 |
+| `ParsePlatform` | 可选，平台 token（`qiyi`/`youku`/`qq`/`mgtv`/`bilibili`…）。设置后只导出 `parse_platform_status[该平台]=ok` 的解析器，且**不合并模板里的手工解析器**（模板条目通常是别的平台专用，会被平台过滤干掉）；配合 `template/template.parses.json` 可产出"只有解析器"的平台专用文件 |
 | `TemplateFile` | 每个任务独立指定模板；相对 `config/` 或绝对路径；未设置、空值或空白值使用默认 `template.json`；指定文件不存在或 JSON 非法时该任务报错跳过，不影响其他任务 |
 | `Rename` | 是否按 `alias.txt` 改名并追加类型后缀（后缀受 `[other] alias_add_type_suffix` 控制）；省略或 `null` 视为 `false` |
 | `speed_min_kbps` | 只保留实测吞吐不低于该值的站；没测速的非直连源会放行 |
@@ -412,6 +421,20 @@ output/
 | `CatVodJsSpider` | js 源类型开关（布尔，省略时按 `true` 处理）。`true` 只导出 **catvod ABI spider** 类型的 js 源（`class extends Spider` / `globalThis.spider` / 函数对象 `export default { init, home, ... }`）；`false` 不过滤，导出全部类型 js 爬虫源（含 drpy、含 ESM） |
 
 > 上面的字段是 `TvBoxExporter` 的完整口径（`script/model/export_task_model.py`）。`moontv/*` 不在 `export.json` 里配置，见第 4 节。
+
+平台专用文件的最小写法（只有解析器，不带站点）：
+
+```json
+{
+  "FileName": "iqiyi.json",
+  "ParsePlatform": "qiyi",
+  "TemplateFile": "template/template.parses.json",
+  "sites_csp_num": 0,
+  "sites_cms_num": 0,
+  "parses_num": 5,
+  "lives_num": 0
+}
+```
 
 
 > `CatVodJsSpider` 只作用于 js 源，py/jar/cms/t4/live/parse 不受影响；判定不出的 js 源按"未知"放行并单独计数，不会因为判不出就删站。探针把结果写进站点 `additional`：`probe_js_flavor` / `probe_js_type`（`catvod_abi` / `drpy` / `unknown`）、`probe_js_variant`（`esm-lite` / `esm` / `classic` / `spider`）、`probe_js_syntax`（`esm` / `cjs`）、`probe_catvod_js_spider`（`true` / `false` / `null`）、`probe_client_compat`（与 `probe_js_flavor` 同值）、`probe_flavor_evidence`。
@@ -482,13 +505,16 @@ docker compose run --rm --entrypoint python tvbox-source \
 | 脚本源测活启动开销大 | `spider_probe.batch_size` 默认 6，一个子进程跑 6 个源，Windows 上省掉约四成 spawn+导入时间；改成 1 回到每站一进程。上轮超时/慢源会自动单站跑，不会拖长整批 |
 | 改代码前想留退路 | `python -m script.tools.backup_snapshot --tag 说明` 会在 `backup/rollback-<时间戳>-<说明>/` 下快照 `script`、`config`、`.github`、`README/DOCKER`，并写 `_MANIFEST.json`（含每个文件 sha1）；`--list` 查看已有快照 |
 | 解析器大量 `unverified` | 先看 `parse_error` 和 `parse_tried`：多为无浏览器、样本失效或官方平台限制；安装 Playwright 后 type=0 才能真嗅探；样本失效时执行 `python -m script.tools.refresh_parse_samples --write` |
+| 订阅里的解析器比往轮少 | 正常。导出侧只放行 `parse_status=alive/verified_single` 的解析器（其余进 `output/report/parses_audit.md` 的"未导出项"），并且 `?v=` / `?vurl=` 这类客户端拼不出 `url=` 的接口会被剔除。日志里 `解析器导出门槛：输入 N 条，可用 K 条（…）` 就是这一步的账；想要更宽的池子把 `parse_strict` 改 `false` |
+| 有 20 多条解析器仍解不了爱奇艺/优酷 | 先看 `parses_audit.md` 的"平台维度"：没有 `qiyi: ok>` / `youku: ok>` 就说明本轮没有在该平台真出流的解析器，客户端再怎么选也选不到。另外 `ext.flag` 与配置 `flags` 数组已统一归一成标准 token（`爱奇艺`/`iqiyi` → `qiyi`，`优 酷` → `youku`），客户端按 flag 匹配时不会再因异体名失配；官方页本身有 DRM/登录/地区限制，无会员/无 Cookie 时 success 率先天低 |
+| 模板里的解析器怎么排到后面了 | 第五十四批起本任务产出的解析器排在队首、模板手工条目（如 QQTV 系列腾讯专用）排在队尾，避免客户端每条视频都先试错模板解析器 |
 | 源报 `driver_not_js` | 订阅里的 js 驱动地址返回的不是 JS（m3u8/HTML/JSON），坏缓存会被自动删除；上游把驱动换掉时配 `spider_probe.drpy2_fallback` 指定一份可用 drpy2 |
 | drpy2 源 `home` 返回 `{"class":[]}` 或报 `getMubans` | drpy2 3.9.52+ 的 ESM 驱动要 import 同目录的 `drpy-core-lite.min.js`。探针会先按驱动里的相对 import 把兄弟依赖下到同一缓存目录（站点 `probe_js_siblings`）；缺失时 runner 回退内置 `script/vendor/node_runner/lib/drpy-core-lite.min.js`（真实版，708KB，导出 cheerio/模板/CryptoJS/pako 等 13 个符号），再退到 `drpy-core-lite.compat.js`（只含 cheerio + 模板 的极简兼容层）。两路都失败才判站点问题 |
 | 想知道某个 js 源是什么类型 | 看站点 `additional` 的 `probe_js_type`：`catvod_abi` = CatVod ABI spider（FongMi 5.x 也认这一类）；`drpy` = drpy2 模板源（经典版/ESM 版都算，只有自带 drpy 引擎的内核能跑）；`unknown` = 判不出（导出按放行处理）。导出侧用任务字段 `CatVodJsSpider` 控制（默认 `true` = 只导 catvod ABI） |
 | 官方平台源停在 B、错误是 `parser_no_url`/`no_parser_for_platform` | 解析器池里没有该平台 flag 的解析器。现在会用"声明了 flag"的解析器兜底解析，但只写 `probe_parser_unconfirmed`（证明可解析、不判可用），要真正升级需这类解析器通过 ParseProbe 验活 |
 | 直播源大量 `unverified` | 正常兜底：入口可达但抽测频道未证明媒体可读。先看 `live_reason` 是 `media_http_0`、`hls_http_404` 还是 `deep_not_playlist`；必要时增大 `live_timeout` / `live_deep_timeout` 或减少 `live_deep_samples` |
 | 直播源深测太慢 | `live_deep=true` 会读取播放列表并抽测频道，135 条源约 130 秒（并发 6）；低配环境保持 `live_deep=false`，或把 `live_deep_samples` 设为 2 |
-| 解析器被误删 | 检查 `parse_strict`。代码默认 `false`（保留 `alive/unverified/blocked`，只删 `dead`），但**当前 `config.ini` 是 `true`**（只留 `alive`）；alive 数量异常少时先改回 `false` 看是否回升 |
+| 解析器被误删 | 检查 `parse_strict`。代码默认 `false`（保留 `alive/unverified/blocked`，只删 `dead`），但**当前 `config.ini` 是 `true`**（只留 `alive` / `verified_single`）。alive 数量异常少时先改回 `false` 看内部池是否回升；注意订阅侧始终只发 `alive` / `verified_single` |
 | 官方平台页测速失败 | 检查 `parses` 中该平台是否配置了带 `ext.flag` 的解析器；`VideoProbe/FourKProbe` 会先按 `flag` 调解析器（如 `qiyi/qq/youku/mgtv/bilibili`），解析失败才退回页面嗅探 |
 | 改名没生效 | `Rename=true`；`alias.txt` 的匹配词必须和原 `name` **完全一致** |
 | 订阅里出现 `xxx#2`、`xxx#3` | 正常。同 key 但接口/文件不同的源都被保留了，导出时后到者加序号（见 4.1）；只想要一条就在上游订阅里剔掉重复源 |
@@ -530,6 +556,10 @@ docker compose run --rm --entrypoint python tvbox-source \
 | `probe_js_siblings` | 该 drpy 驱动补下的兄弟依赖文件名列表（如 `drpy-core-lite.min.js`） |
 | `js_path` / `py_path` | 驱动/脚本的本地缓存路径；缓存里可能是 WSL 形态 `/mnt/e/...`，程序会还原成本机盘符再读 |
 | `live_reason` | 直播源未验证原因：`media_http_0` / `hls_http_404` / `deep_not_playlist` 等 |
+| `parse_status` | 解析器总状态：`alive` / `verified_single` / `unverified` / `blocked` / `dead` 等；只有 `alive`/`verified_single` 会被导出 |
+| `parse_platform_status` | 解析器分平台状态：`{qiyi: ok, youku: needs_login, qq: no_media}`，取值 `ok/needs_login/key_invalid/blocked/timeout/no_media`；导出平台文件按它过滤 |
+| `parse_keep_reason` | 统一保留策略把条目降级时写入的原因（如 `strict_drop:probe_timeout`） |
+| `parse_tried` | 逐样本的解析尝试明细，排查"到底哪一步挂了"先看它 |
 | `last_speed_ts` / `last_4k_ts` | 上次成功测速/4K 时间；失败不推进，用于 last-good 复用 |
 
 快速看单个站点（Linux/macOS；Windows 把 `python - <<'PY'` 换成 `python -c "..."` 或存成 `check_site.py` 再跑）：
@@ -587,7 +617,8 @@ script/
 
 | 文档 | 内容 |
 |---|---|
-| `集合去重身份化-第五十三批.md` | **当前新增**：sites/parses/lives/doh/rules 等改按内容身份去重，同 key 异源改名 `key#2`，实测 full.json 0 重复 key |
+| `解析器池治理-第五十四批.md` | **当前新增**：解析器出口只放 `alive/verified_single`、平台维度 `parse_platform_status`、`iqiyi.json`/`youku.json`、模板解析器排队尾、flag 归一与 URL 形态准入 |
+| `集合去重身份化-第五十三批.md` | **上一批**：sites/parses/lives/doh/rules 等改按内容身份去重，同 key 异源改名 `key#2`，实测 full.json 0 重复 key |
 | `本地路径改写-第三十八批.md` | `[other] rewrite_local_path` 初版（jar/api/ext 改本地路径；三档语义见第 3 节，后续批次已扩到 `relative`/`url`） |
 | `CatVodJsSpider两类打标-第三十七批.md` | **当前口径**：js 只分 `catvod_abi` / `drpy`，`CatVodJsSpider` 开关语义 |
 | `CatVodJsSpider分级-第三十六批.md` | 上一版按 ESM 语法过滤的口径（已过时，保留数据与路径还原修复） |

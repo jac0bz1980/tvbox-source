@@ -25,6 +25,9 @@ from script.service.export.exporter_helper import (
 from script.utils import merge_template_array
 from script.utils.dedup_identity import dedupe_models, summary_lines
 from script.utils.log_helper import log_debug, log_error, log_info, log_warn
+from script.utils.parse_flags import (
+    normalize_flags, normalize_parse_ext, parse_url_client_compatible, platform_flags,
+)
 from script.model.extra_model import ads_item_list_to_str, flags_item_list_to_str
 from script.model.site_model import CspSite, CmsSite
 from script.model.export_task_model import ExportTaskItem
@@ -193,6 +196,65 @@ def filter_by_catvod_js_spider(csp_list: List[CspSite], only_compat: bool = True
     return out
 
 
+def _parse_status(item) -> str:
+    add = getattr(item, "additional", None) or {}
+    return str(add.get("parse_status") or "").lower()
+
+
+def _parse_platform_status(item) -> Dict[str, str]:
+    add = getattr(item, "additional", None) or {}
+    raw = add.get("parse_platform_status")
+    return raw if isinstance(raw, dict) else {}
+
+
+def prepare_export_parses(parses):
+    """解析器导出门槛（第五十四批）。
+
+    - 只导出本轮验证出流的解析器（alive / verified_single）；unverified/blocked/gated
+      不再"凑数"进订阅，改由 `output/report/parses_audit.md` 审计；
+    - ext.flag 归一化成客户端可识别的标准 token（中文别名/重复/带空格项会被收敛）；
+    - 客户端按 `url=` 拼接，`?v=` / `?vurl=` 这类参数名对不上的接口直接剔除。
+    """
+    from collections import Counter
+    kept = []
+    stats = Counter()
+    for item in list(parses or []):
+        status = _parse_status(item)
+        if status and status not in ("alive", "verified_single"):
+            stats[status or "unknown"] += 1
+            continue
+        if not parse_url_client_compatible(getattr(item, "url", "")):
+            stats["url_incompatible"] += 1
+            log_debug(f"解析器导出剔除（客户端参数不兼容）: {getattr(item, 'name', '')} "
+                      f"{getattr(item, 'url', '')}")
+            continue
+        item.ext = normalize_parse_ext(getattr(item, "ext", None))
+        if status:
+            stats[status] += 1
+        else:
+            stats["unknown_allowed"] += 1
+        kept.append(item)
+    total = len(list(parses or []))
+    log_info(f"解析器导出门槛：输入 {total} 条，可用 {len(kept)} 条"
+             f"（alive={stats.get('alive', 0)} verified_single={stats.get('verified_single', 0)}，"
+             f"未验证/其他 {sum(v for k, v in stats.items() if k not in ('alive', 'verified_single', 'unknown_allowed'))}，"
+             f"参数不兼容 {stats.get('url_incompatible', 0)}）")
+    return kept
+
+
+def filter_parses_by_platform(parses, platform: str):
+    """只保留"在该平台真的出流"的解析器（parse_platform_status[platform]=ok）。"""
+    platform = str(platform or "").strip().lower()
+    if not platform:
+        return list(parses or [])
+    kept = []
+    for item in list(parses or []):
+        pmap = _parse_platform_status(item)
+        if str(pmap.get(platform) or "").lower() == "ok":
+            kept.append(item)
+    return kept
+
+
 class TvBoxExporter(BaseExporter):
     def export(self, data: Dict[str, Any], output_dir: str) -> None:
         """
@@ -212,7 +274,7 @@ class TvBoxExporter(BaseExporter):
 
         raw_csp: List[CspSite] = data.get("csp", [])
         raw_cms: List[CmsSite] = data.get("cms", [])
-        raw_parses = _sort_parses_by_probe(data.get("parses", []))
+        raw_parses = prepare_export_parses(_sort_parses_by_probe(data.get("parses", [])))
         raw_lives = data.get("lives", [])
         raw_ads = data.get("ads", [])
         raw_rules = data.get("rules", [])
@@ -363,12 +425,20 @@ class TvBoxExporter(BaseExporter):
             rewrite_gh_temp_keys(work_cms)
 
             # parses
+            task_parses = raw_parses
+            if task.ParsePlatform:
+                task_parses = filter_parses_by_platform(task_parses, task.ParsePlatform)
+                log_info(f"任务[{task.FileName}] 平台解析器过滤 {task.ParsePlatform}："
+                         f"{len(raw_parses)} → {len(task_parses)}")
+                if not task_parses:
+                    log_info(f"任务[{task.FileName}] 没有 {task.ParsePlatform} 平台验证通过的解析器，"
+                             f"该文件只含模板骨架（详见 output/report/parses_audit.md 平台维度）")
             if task.parses_num == 0:
                 work_parses = []
             elif task.parses_num is not None:
-                work_parses = safe_slice(raw_parses, task.parses_num)
+                work_parses = safe_slice(task_parses, task.parses_num)
             else:
-                work_parses = raw_parses.copy()
+                work_parses = list(task_parses)
 
             # lives
             if task.lives_num == 0:
@@ -383,14 +453,27 @@ class TvBoxExporter(BaseExporter):
             site_objs = [i.to_dict() for i in work_csp] + [i.to_dict() for i in work_cms]
             tpl["sites"] = merge_template_array(tpl.get("sites", []), site_objs,
                                                kind="sites", unique_key=True)
+            # 解析器：本任务产出的可用解析器排在前面，模板里的手工解析器放队尾
+            # （模板里的 QQTV 系列是腾讯专用，长期占队首会让客户端先试错）。
+            parse_base = [] if task.ParsePlatform else list(tpl.get("parses", []))
             tpl["parses"] = merge_template_array(
-                tpl.get("parses", []), [i.to_dict() for i in work_parses], kind="parses")
+                parse_base, [i.to_dict() for i in work_parses],
+                kind="parses", result_first=True)
             tpl["lives"] = merge_template_array(
                 tpl.get("lives", []), [i.to_dict() for i in work_lives], kind="lives")
             tpl["ads"] = merge_template_array(
                 tpl.get("ads", []), ads_item_list_to_str(raw_ads), kind="ads")
-            tpl["flags"] = merge_template_array(
-                tpl.get("flags", []), flags_item_list_to_str(raw_flags), kind="flags")
+            flags_raw = flags_item_list_to_str(raw_flags)
+            # flags 数组同样归一化：中文别名/带空格异体/重复项会让客户端平台匹配失败
+            flags_clean = []
+            seen_flag = set()
+            for value in flags_raw:
+                for token in normalize_flags(value):
+                    if token not in seen_flag:
+                        seen_flag.add(token)
+                        flags_clean.append(token)
+            tpl_flags = list(dict.fromkeys(normalize_flags(tpl.get("flags", []))))
+            tpl["flags"] = merge_template_array(tpl_flags, flags_clean, kind="flags")
             tpl["rules"] = merge_template_array(
                 tpl.get("rules", []), [i.to_dict() for i in raw_rules], kind="rules")
             tpl["doh"] = merge_template_array(

@@ -270,6 +270,7 @@ def load_export_tasks(export_json_path: str, config_dir: str) -> List[ExportTask
             Rename=False if item.get("Rename") is None else bool(item.get("Rename")),
             CatVodJsSpider=(None if item.get("CatVodJsSpider") is None
                             else bool(item.get("CatVodJsSpider"))),
+            ParsePlatform=str(item.get("ParsePlatform") or "").strip().lower(),
         )
         if not task.FileName:
             continue

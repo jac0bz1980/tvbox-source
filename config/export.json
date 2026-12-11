@@ -36,8 +36,8 @@
       "TemplateFile": "",
       "probe_level": 700,
       "CatVodJsSpider": true,
-      "parses_num": 50,
-      "lives_num": 0,
+      "parses_num": 5,
+      "lives_num": 5,
       "Rename": true
     },
     {
@@ -53,8 +53,8 @@
       "TemplateFile": "",
       "probe_level": 700,
       "CatVodJsSpider": true,
-      "parses_num": 50,
-      "lives_num": 0,
+      "parses_num": 5,
+      "lives_num": 5,
       "Rename": true
     },
     {
@@ -71,8 +71,8 @@
       "probe_level": 700,
       "CatVodJsSpider": true,
       "only_4k": true,
-      "parses_num": 50,
-      "lives_num": 0,
+      "parses_num": 5,
+      "lives_num": 5,
       "Rename": false
     },
     {
@@ -85,8 +85,8 @@
       "TemplateFile": "",
       "probe_level": 700,
       "CatVodJsSpider": false,
-      "parses_num": 50,
-      "lives_num": 0,
+      "parses_num": 5,
+      "lives_num": 5,
       "Rename": false
     },
     {
@@ -98,8 +98,8 @@
       "DemoFile": "",
       "TemplateFile": "",
       "probe_level": 700,
-      "parses_num": 50,
-      "lives_num": 0,
+      "parses_num": 5,
+      "lives_num": 5,
       "Rename": false
     },
     {
@@ -111,8 +111,8 @@
       "DemoFile": "",
       "TemplateFile": "",
       "probe_level": 700,
-      "parses_num": 50,
-      "lives_num": 0,
+      "parses_num": 5,
+      "lives_num": 5,
       "Rename": true,
       "speed_min_kbps": 150
     },
@@ -129,8 +129,8 @@
       "TemplateFile": "",
       "probe_level": 700,
       "CatVodJsSpider": true,
-      "parses_num": 50,
-      "lives_num": 0,
+      "parses_num": 5,
+      "lives_num": 5,
       "Rename": true
     }
   ]

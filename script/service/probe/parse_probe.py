@@ -51,6 +51,7 @@ from script.utils.browser_sniffer import get_browser_sniffer
 from script.utils.http_client import create_http_session
 from script.utils.log_helper import log_debug, log_info, log_warn
 from script.utils.url_safety import is_private_host, normalize_url
+from script.utils.parse_report import write_parse_audit
 
 FAIL_LATENCY = 999.0
 _BODY_LIMIT = 256 * 1024
@@ -388,13 +389,15 @@ class ParseProbe(BaseProbe):
                  keep_unverified: bool = True, strict: bool = False,
                  browser_sniffer=None, browser_timeout: float = 10.0,
                  item_timeout: float | None = None,
-                 type0_workers: int = 2):
+                 type0_workers: int = 2, audit_path: str = ""):
         self.timeout = max(1, int(timeout))
         self.connect_timeout = min(4, self.timeout)
         self.workers = max(1, int(workers))
         self.type0_workers = max(1, int(type0_workers))
         self.keep_unverified = bool(keep_unverified)
         self.strict = bool(strict)
+        # 审计报告路径（output/report/parses_audit.md）；空=不写
+        self.audit_path = str(audit_path or "")
         self.browser_timeout = max(2.0, float(browser_timeout))
         # 单条解析器的硬上限：基础请求 + 最多 4 个样本 + 最多 2 次浏览器验证。
         # 不能用 ThreadPoolExecutor.shutdown(wait=True) 来兜底：只要有一条 requests
@@ -1064,9 +1067,13 @@ class ParseProbe(BaseProbe):
         ext = _ext_dict(item)
         # 平台轮转取样：同一条解析器最多被 4 个样本覆盖，优先覆盖 4 个不同平台，
         # 而不是把 2 条样本押在同一个平台（旧行为）。
-        samples = select_samples(_parse_flags(ext), self.samples,
-                                 self.cms_samples, max_total=4,
-                                 spread_platforms=True)
+        # 取样口径（第五十四批）：声明了平台 flag 的解析器，按平台成对取样
+        # （同一平台 2 条不同片子），这样"只支持爱奇艺/优酷"的解析器也能被证明可用；
+        # 没声明 flag 的通用解析器保持跨平台轮转，覆盖尽量多的平台。
+        declared_flags = _parse_flags(ext)
+        samples = select_samples(declared_flags, self.samples,
+                                 self.cms_samples, max_per_platform=2, max_total=4,
+                                 spread_platforms=not bool(declared_flags))
         if not samples:
             return {"status": "unverified", "confidence": 60,
                     "reason": "no_platform_sample", "latency": base.get("latency", FAIL_LATENCY)}
@@ -1400,6 +1407,80 @@ class ParseProbe(BaseProbe):
                 "tried": tried, "sample": samples[0][1]}
 
 
+    def _apply_keep_policy(self, item: ParseItem) -> ParseItem:
+        """统一出口的保留策略（第五十四批修复）。
+
+        旧实现只在 `_probe_single_parse` 末尾做 keep_unverified/strict 降级，
+        超时分支（`_probe_with_deadline`）和 `host_dead_cache` 早退都绕过了它，
+        于是 `parse_strict=true` 时仍有 12 条 unverified 进了导出。
+        现在所有出口都必须经过这里，保证"配置说什么就导出什么"。
+        strict 只留 `alive` 与 `verified_single`（两者都证明真实出流，
+        只是样本覆盖不同），其余一律降级成 dead。
+        """
+        add = item.additional
+        if add is None:  # pragma: no cover - ParseItem 默认有 dict
+            item.additional = add = {}
+        status = str(add.get("parse_status") or "")
+        if not self.keep_unverified and status not in ("alive", "verified_single"):
+            add["parse_status"] = "dead"
+            add["parse_confidence"] = 0
+            add["parse_keep_reason"] = "keep_unverified=false"
+        elif self.strict and status not in ("alive", "verified_single"):
+            add["parse_status"] = "dead"
+            add["parse_confidence"] = 0
+            add["parse_keep_reason"] = "parse_strict=true"
+        return item
+
+    def _attach_platform_status(self, item: ParseItem, final: Dict[str, Any]) -> None:
+        """把"这个解析器在哪个平台真的出流"写进 additional。
+
+        客户端是按平台 flag 选解析器的，只有"整体 alive"不够用：
+        支持优酷但不支持爱奇艺的解析器，在旧口径下只能算 unverified。
+        平台状态用于导出分组（ParsePlatform）和审计报告。
+        """
+        add = item.additional
+        outputs = final.get("outputs") or []
+        out_plats = {str(o.get("platform") or "") for o in outputs
+                     if isinstance(o, dict) and o.get("url")}
+        tried = final.get("tried") or []
+        rank = {"ok": 0, "needs_login": 1, "key_invalid": 2, "blocked": 3,
+                "timeout": 4, "no_media": 5}
+        pmap: Dict[str, str] = {}
+
+        def _set(platform: str, state: str) -> None:
+            platform = str(platform or "").strip()
+            if not platform:
+                return
+            old = pmap.get(platform)
+            if old is None or rank.get(state, 9) < rank.get(old, 9):
+                pmap[platform] = state
+
+        for platform in out_plats:
+            _set(platform, "ok")
+        for row in tried:
+            if not isinstance(row, dict):
+                continue
+            platform = str(row.get("platform") or "")
+            if not platform:
+                continue
+            if row.get("media_ok") or (row.get("url") in out_plats):
+                _set(platform, "ok")
+                continue
+            gated = str(row.get("gated") or "")
+            reason = str(row.get("reason") or "")
+            if "login" in gated or reason.startswith("gated_login"):
+                _set(platform, "needs_login")
+            elif "key" in gated or reason.startswith("gated_key"):
+                _set(platform, "key_invalid")
+            elif row.get("kind") == "blocked" or reason == "blocked":
+                _set(platform, "blocked")
+            elif row.get("kind") in ("timeout", "busy", "disabled", "circuit_open"):
+                _set(platform, "timeout")
+            else:
+                _set(platform, "no_media")
+        if pmap:
+            add["parse_platform_status"] = pmap
+
     def _probe_single_parse(self, item: ParseItem) -> ParseItem:
         if item.additional is None:
             item.additional = {}
@@ -1469,6 +1550,11 @@ class ParseProbe(BaseProbe):
         })
         if final.get("latency") not in (None, FAIL_LATENCY):
             item.additional["latency"] = final.get("latency")
+        # 平台维度结论（哪些平台真的出流），供导出分组 / 审计报告使用
+        try:
+            self._attach_platform_status(item, final)
+        except Exception as exc:  # noqa: BLE001 - 统计失败不影响探测
+            log_debug(f"平台状态统计失败 name={item.name}: {exc}")
         if final.get("tried"):
             item.additional["parse_tried"] = final.get("tried")
         item.additional["parse_browser_video_ok"] = any(
@@ -1487,13 +1573,8 @@ class ParseProbe(BaseProbe):
         # 跨轮记忆：地区归因 + gated 抗瞬态。必须放在 keep_unverified/strict 之前，
         # 否则被降级成 dead 的条目拿不到 gated 回填。
         self._apply_verdicts(item)
-        if not self.keep_unverified and item.additional["parse_status"] not in (
-                "alive", "verified_single"):
-            item.additional["parse_status"] = "dead"
-            item.additional["parse_confidence"] = 0
-        if self.strict and item.additional["parse_status"] != "alive":
-            item.additional["parse_status"] = "dead"
-            item.additional["parse_confidence"] = 0
+        # 保留/严格策略统一放到 `_probe_with_deadline` 出口执行（见 _apply_keep_policy），
+        # 这里不再做，避免超时/异常路径绕过配置。
         return item
 
     def _probe_with_deadline(self, item: ParseItem) -> ParseItem:
@@ -1534,9 +1615,9 @@ class ParseProbe(BaseProbe):
                 "parse_http_status": int(item.additional.get("parse_http_status") or 0),
                 "parse_tested": 0,
             })
-            return item
+            return self._apply_keep_policy(item)
         if "item" in box:
-            return box["item"]
+            return self._apply_keep_policy(box["item"])
         if item.additional is None:
             item.additional = {}
         item.additional.update({
@@ -1545,7 +1626,7 @@ class ParseProbe(BaseProbe):
             "parse_confidence": 60,
             "parse_error": str(box.get("error") or "probe_error")[:120],
         })
-        return item
+        return self._apply_keep_policy(item)
 
     def run(self, item_list: List[ParseItem]) -> List[ParseItem]:
         total = len(item_list)
@@ -1556,6 +1637,8 @@ class ParseProbe(BaseProbe):
 
         stats: Dict[str, int] = {"alive": 0, "verified_single": 0, "unverified": 0,
                                  "gated": 0, "blocked": 0, "dead": 0}
+        # 全部结果（含被 strict/keep_unverified 删掉的），只用于审计报告
+        all_results: List[ParseItem] = []
         reasons: Dict[str, int] = {}
         done = 0
         lock = threading.Lock()
@@ -1650,6 +1733,7 @@ class ParseProbe(BaseProbe):
                     except Exception as exc:  # noqa: BLE001
                         log_warn(f"[ParseProbe] 单条探测线程异常，跳过：{type(exc).__name__}: {exc}")
                         continue
+                    all_results.append(res_item)
                     status = res_item.additional.get("parse_status", "dead")
                     if status in _KEEP_STATUS:
                         valid_items.append(res_item)
@@ -1707,4 +1791,21 @@ class ParseProbe(BaseProbe):
         if carried or region_n:
             log_info(f"[ParseProbe] 跨轮记忆：region_blocked={region_n} "
                      f"gated沿用={carried}")
+        # 平台维度汇总 + 审计报告（只给人看，不随订阅发布）
+        try:
+            from script.utils.parse_report import collect_summary
+            summary = collect_summary(all_results)
+            if summary.get("platform"):
+                parts = []
+                for plat, st in sorted(summary["platform"].items()):
+                    ok = st.get("ok", 0)
+                    parts.append(f"{plat}: ok={ok} 需登录={st.get('needs_login', 0)} "
+                                 f"无媒体/超时={st.get('no_media', 0) + st.get('timeout', 0)}")
+                log_info("解析器平台覆盖: " + "；".join(parts))
+            if self.audit_path:
+                rp = write_parse_audit(self.audit_path, all_results)
+                if rp:
+                    log_info(f"解析器审计报告: {rp}")
+        except Exception as exc:  # noqa: BLE001 - 报告失败不影响主流程
+            log_debug(f"解析器审计报告写入失败: {exc}")
         return valid_items

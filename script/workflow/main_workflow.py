@@ -427,6 +427,7 @@ def run_once(app_settings: AppSettings) -> WorkflowRunResult:
         strict=app_settings.parse_strict,
         browser_sniffer=browser,
         browser_timeout=app_settings.browser_sniff_timeout,
+        audit_path=str(output_dir / "report" / "parses_audit.md"),
     )
     pm.register("parse", parse_probe)
     pm.register("live", LiveProbe(live_check_timeout=app_settings.LIVE_CHECK_TIMEOUT,

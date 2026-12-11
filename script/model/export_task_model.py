@@ -25,6 +25,10 @@ class ExportTaskItem:
     speed_min_kbps: Optional[float] = None
     only_4k: Optional[bool] = None
     only_4k_label: Optional[bool] = None
+    # 解析器平台过滤（可选）：如 "qiyi" / "youku" / "qq"。
+    # 设置后本任务只导出 parse_platform_status[该平台]=ok 的解析器，
+    # 且不合并模板里的手工解析器（模板条目通常是别的平台专用）。
+    ParsePlatform: str = ""
     # 是否按 alias.txt 重命名站点 name（本任务独立开关，默认 false 不改名）
     # false/未写 = 本文件完全不改名（既不按别名替换，也不追加 [jar]/[py]... 后缀）
     Rename: bool = False
