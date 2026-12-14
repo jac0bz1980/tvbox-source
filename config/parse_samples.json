@@ -6,9 +6,8 @@
     "https://v.qq.com/x/cover/mzc00200twnytas/r4103cjz682.html"
   ],
   "qiyi": [
-    "https://www.iqiyi.com/v_1fl5vbynu54.html",
-    "https://www.iqiyi.com/v_1mzk5rt0raw.html",
-    "http://www.iqiyi.com/v_o9400y1y48.html"
+    "https://www.iqiyi.com/v_o9400y1y48.html",
+    "https://www.iqiyi.com/v_1ewmjgivkm4.html"
   ],
   "youku": [
     "https://v.youku.com/v_show/id_XNjU4MjI5MDIxMg==.html",
@@ -17,36 +16,55 @@
   ],
   "mgtv": [
     "https://www.mgtv.com/b/492693/18377343.html",
-    "https://www.mgtv.com/b/817372/24769759.html",
-    "https://www.mgtv.com/b/841794/24769816.html"
+    "https://www.mgtv.com/b/817372/24769759.html"
   ],
   "bilibili": [
-    "https://www.bilibili.com/bangumi/play/ss317366?theme=movie",
     "https://www.bilibili.com/bangumi/play/ep5580221?from_spmid=666.25.episode.0",
-    "https://www.bilibili.com/bangumi/play/ep323085"
+    "https://www.bilibili.com/video/BV1w3kszwEP1",
+    "https://www.bilibili.com/video/BV156kYzVEqB"
   ],
-  "_updated_at": "2026-12-05T14:02:26+08:00",
+  "_updated_at": "2026-12-14T15:28:46+08:00",
   "_source": "cache+official_samples",
   "_validated": {
     "qq": {
-      "checked": 3,
-      "valid": 3
+      "checked": 5,
+      "valid": 0,
+      "infra": 0,
+      "dead": true,
+      "suspect": false,
+      "at": "2026-12-14T15:25:49+08:00"
     },
     "qiyi": {
-      "checked": 3,
-      "valid": 3
+      "checked": 6,
+      "valid": 2,
+      "infra": 0,
+      "dead": false,
+      "suspect": false,
+      "at": "2026-12-14T15:26:45+08:00"
     },
     "youku": {
-      "checked": 3,
-      "valid": 3
+      "checked": 6,
+      "valid": 0,
+      "infra": 0,
+      "dead": true,
+      "suspect": false,
+      "at": "2026-12-14T15:27:41+08:00"
     },
     "mgtv": {
       "checked": 3,
-      "valid": 3
+      "valid": 2,
+      "infra": 0,
+      "dead": false,
+      "suspect": false,
+      "at": "2026-12-14T15:28:01+08:00"
     },
     "bilibili": {
-      "checked": 3,
-      "valid": 3
+      "checked": 5,
+      "valid": 3,
+      "infra": 0,
+      "dead": false,
+      "suspect": false,
+      "at": "2026-12-14T15:28:46+08:00"
     }
   }
 }
